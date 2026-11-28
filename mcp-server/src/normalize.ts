@@ -43,10 +43,13 @@ function nameIndex(): Map<string, string> {
   return names;
 }
 
+/** Двухбуквенные «коды», которых нет в ISO: UK и EL (так Греция зовётся в ЕС). */
+const NON_ISO_CODES: Record<string, string> = { UK: "GB", EL: "GR" };
+
 function toIso2(value: unknown): unknown {
   if (typeof value !== "string") return value;
   const v = value.trim();
-  if (/^[A-Za-z]{2}$/.test(v)) return v.toUpperCase();
+  if (/^[A-Za-z]{2}$/.test(v)) return NON_ISO_CODES[v.toUpperCase()] ?? v.toUpperCase();
   return nameIndex().get(v.toLowerCase()) ?? value;
 }
 
@@ -81,7 +84,23 @@ const ARG_ALIASES: Record<string, Record<string, string>> = {
   find_cheapest_fuel: { fuel: "fuel_type" },
   get_currency_rate: { from_currency: "from", to_currency: "to" },
   plan_road_trip: { places: "waypoints" },
+  // 25–26.11: {"country":"JP"} / {"country":"CY"} в справке по стране, query в новостях.
+  search_stories: { query: "search", q: "search" },
+  ...Object.fromEntries(
+    ["get_country_travel_brief", "get_country_travel_weather", "get_country_food_prices", "get_toll_rates",
+      "get_holidays", "get_travel_hazards", "get_power_plugs", "get_customs_rules"].map((t) => [t, { country: "country_code" }]),
+  ),
 };
+/** Категории новостей словами агента («Law & Regulations», «safety») → наши; непонятная отбрасывается, ищет search. */
+const STORY_CATEGORY_ALIASES: Record<string, string> = {
+  legal: "law", regulation: "law", regulations: "law", rules: "law", laws: "law", bans: "ban", banned: "ban",
+  accident: "incident", accidents: "incident", incidents: "incident", crime: "incident", theft: "incident",
+  business: "industry", market: "industry", sales: "industry", news: "industry", build: "builds", conversion: "builds",
+  conversions: "builds", diy: "builds", reviews: "review", test: "review", festivals: "festival", exhibition: "expo",
+  exhibitions: "expo", show: "expo", fair: "expo", openings: "opening", closure: "closing", closures: "closing",
+  travel: "lifestyle", stories: "lifestyle",
+};
+const STORY_CATEGORIES = new Set(["law", "ban", "opening", "closing", "incident", "industry", "lifestyle", "builds", "festival", "expo", "review", "other"]);
 const FUEL_ALIASES: Record<string, string> = {
   petrol: "gasoline", gas: "gasoline", benzin: "gasoline", benzine: "gasoline", unleaded: "gasoline",
 };
@@ -93,6 +112,37 @@ const EVENT_TYPE_ALIASES: Record<string, string> = {
 };
 
 const slug = (v: string): string => v.trim().toLowerCase().replace(/[\s-]+/g, "_");
+
+/**
+ * Прогон сценариев 28.11.2026: отказ валидации при понятном смысле — порядок «desc»,
+ * bbox «22, 36, 27, 40» с пробелами, дата «10.06.2027», маршрут одной строкой
+ * «Munich to Venice», дата в from таможни (журнал: python-агент, PL, 20 вызовов в ноябре).
+ */
+const ORDER_ALIASES: Record<string, string> = {
+  asc: "cheapest", ascending: "cheapest", cheap: "cheapest", lowest: "cheapest", low: "cheapest",
+  desc: "most_expensive", descending: "most_expensive", expensive: "most_expensive",
+  highest: "most_expensive", high: "most_expensive", priciest: "most_expensive",
+};
+const ORDER_TOOLS = new Set(["rank_food_prices"]);
+const BBOX_TOOLS = new Set(["get_active_fires", "find_ferries"]);
+const WAYPOINT_TOOLS = new Set(["plan_road_trip", "estimate_route_tolls"]);
+const DATE_KEYS: Record<string, string[]> = { plan_road_trip: ["start_date"], get_holidays: ["from", "to"] };
+
+/** «10.06.2027» / «10/06/2027» (день первым, как пишут в Европе) → «2027-06-10»; ISO не трогаем. */
+function toIsoDate(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const v = value.trim();
+  const iso = v.match(/^(\d{4}-\d{2}-\d{2})T/);
+  if (iso) return iso[1];
+  const m = v.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+  if (!m || Number(m[2]) > 12) return value;
+  return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
+/** «Munich to Venice», «Munich → Venice», «Munich; Venice» → список. Запятая — нет: «Bolzano, Italy». */
+function splitWaypoints(value: string): string[] {
+  return value.split(/\s+(?:to|→|->|–|—)\s+|\s*;\s*|\s*→\s*/i).map((p) => p.trim()).filter(Boolean);
+}
 
 export function normalizeArgAliases(tool: string, args: Record<string, unknown>): void {
   for (const [alias, name] of Object.entries(ARG_ALIASES[tool] ?? {})) {
@@ -115,6 +165,25 @@ export function normalizeArgAliases(tool: string, args: Record<string, unknown>)
   if (tool === "list_events" && typeof args.type === "string") {
     const v = slug(args.type);
     args.type = EVENT_TYPE_ALIASES[v] ?? v;
+  }
+  if (tool === "search_stories" && typeof args.category === "string") {
+    const words = slug(args.category).split(/[^a-z]+/).filter(Boolean);
+    const found = words.map((w) => (STORY_CATEGORIES.has(w) ? w : STORY_CATEGORY_ALIASES[w])).find(Boolean);
+    if (found) args.category = found;
+    else delete args.category;
+  }
+  if (ORDER_TOOLS.has(tool) && typeof args.order === "string") {
+    const v = slug(args.order);
+    args.order = ORDER_ALIASES[v] ?? v;
+  }
+  if (BBOX_TOOLS.has(tool) && typeof args.bbox === "string") args.bbox = args.bbox.replace(/\s+/g, "");
+  if (WAYPOINT_TOOLS.has(tool) && typeof args.waypoints === "string") args.waypoints = splitWaypoints(args.waypoints);
+  for (const key of DATE_KEYS[tool] ?? []) {
+    if (key in args) args[key] = toIsoDate(args[key]);
+  }
+  // from у таможни — страна, откуда едем, и он необязателен: дату вместо страны просто отбрасываем.
+  if (tool === "get_customs_rules" && typeof args.from === "string" && /^\d{4}-\d{2}-\d{2}/.test(args.from)) {
+    delete args.from;
   }
 }
 

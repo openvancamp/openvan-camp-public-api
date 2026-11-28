@@ -427,18 +427,27 @@ export function buildPlan(payload, inputs, visa, env) {
     // Города погоды: крупные города по пути (точки сервера) + старт + КАЖДАЯ ночёвка —
     // человеку нужна погода там, где он спит, а не только в столицах стран.
     const cityKey = c => `${c.cc}:${c.slug}`;
+    // Закреплённая ночёвка — точка маршрута, а не город скелета: её город — ближайший по
+    // координатам (до 15 км), иначе погода не знает, что здесь спят, и не видит ночей в городе.
+    // Не по км линии: км точки (kmOnLine) и км города скелета расходятся на десятки км.
+    const geoKm = (a, b) => Math.hypot((a.lat - b.lat) * 110.6, (a.lng - b.lng) * 111.3 * Math.cos(a.lat * Math.PI / 180));
+    const pinnedCity = p => cities
+        .filter(c => c.lat != null && c.lng != null && geoKm(p, c) <= 15)
+        .sort((a, b) => geoKm(p, a) - geoKm(p, b))[0] || null;
+    /** Город ночёвки → ходовой день, который в нём кончается (с его днями стоянки stayN). */
     const nightOf = new Map();
     days.forEach((x) => {
         const c = x.last ? endCity : x.point;
         // Высота ночёвки над морем (м) — у городов из скелета маршрута; у точки без города её нет.
         x.ele = c?.ele ?? null;
-        if (c?.slug) {
-            nightOf.set(cityKey(c), x.d);
+        const city = c?.slug ? c : (x.pinned ? pinnedCity(x.point) : null);
+        if (city) {
+            nightOf.set(cityKey(city), x);
         }
     });
     const weatherCities = cities
         .filter(c => c.weather || nightOf.has(cityKey(c)) || c === startCity)
-        .map(c => ({ ...c, night: nightOf.get(cityKey(c)) || null, lastNight: endCity === c }));
+        .map(c => ({ ...c, night: nightOf.get(cityKey(c))?.d || null, lastNight: endCity === c }));
 
     // ---------- Обратная дорога ----------
     // «Туда и обратно» — тот же путь назад тем же темпом, сразу после остановки на финише:
@@ -1401,10 +1410,14 @@ export function buildPlan(payload, inputs, visa, env) {
         const best = scored.length ? scored.reduce((a, b) => (b.score > a.score ? b : a)) : null;
         known.forEach((c) => { c.best = c === best; });
 
-        // День, когда проезжаем город (на обратной дороге — свой), — его клетку страница подсвечивает.
-        const passDay = start ? dayOf(city.km) : null;
-        const pass = passDay ? (back ? backDate(passDay) : passDay.date).getTime() : null;
-        known.forEach((c) => { c.pass = pass !== null && c.date.getTime() === pass; });
+        // Дни, когда человек в городе, — их клетки страница подсвечивает: день проезда (на
+        // обратной дороге — свой), а в городе ночёвки ещё и дни стоянки — ночи в городе и
+        // дни в стране (stayN). Остановки — только по дороге туда.
+        const nightDay = nightOf.get(cityKey(city)) || null;
+        const passDay = start ? (nightDay || dayOf(city.km)) : null;
+        const hereFrom = passDay ? (back ? backDate(passDay) : passDay.date).getTime() : null;
+        const hereTo = nightDay && start && !back ? addDays(nightDay.date, nightDay.stayN || 0).getTime() : hereFrom;
+        known.forEach((c) => { c.pass = hereFrom !== null && c.date.getTime() >= hereFrom && c.date.getTime() <= hereTo; });
 
         // url — страница города в VanSky (только у городов, по которым там есть прогноз)
         return { name: city.name, cc: city.cc, km: city.km, url: payload.weatherLinks?.[cityKey(city)] || null, night: city.night || null, lastNight: !!city.lastNight, cells: known, best: best ? best.date : null, later: !known.length };
