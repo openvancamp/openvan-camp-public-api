@@ -10,6 +10,32 @@ import { parseLocalDate } from '../../visa-calc-core.js';
 export const HOLIDAY_REGIONS_SHOWN = 4;
 
 /**
+ * Одни и те же каникулы или праздник по регионам (16 земель Германии — 16 «Рождественских
+ * каникул») — одной строкой: от самого раннего начала до самого позднего конца, регионы вместе.
+ * Пиковые дни на дорогах не склеиваются — у каждого свой прогноз.
+ */
+function mergeRegional(acc, x) {
+    const same = x.h.kind !== 'traffic' && acc.find(y => y.h.kind === x.h.kind && y.h.name === x.h.name);
+    if (!same) {
+        acc.push(x);
+
+        return acc;
+    }
+    const regionsOf = h => (h.nationwide ? [] : h.regions || []);
+    const countOf = h => h.regions_n ?? (h.regions || []).length;
+    same.h = {
+        ...same.h,
+        nationwide: same.h.nationwide || x.h.nationwide,
+        regions: [...regionsOf(same.h), ...regionsOf(x.h)],
+        regions_n: countOf(same.h) + countOf(x.h),
+    };
+    same.from = x.from < same.from ? x.from : same.from;
+    same.to = x.to > same.to ? x.to : same.to;
+
+    return acc;
+}
+
+/**
  * Праздники, каникулы и пиковые дни на дорогах в даты пребывания (общий датасет сайта,
  * HolidayService). К каждой записи — что это значит для водителя: закрытые магазины,
  * длинные выходные, разъезд или возвращение семей, цвет дня по прогнозу дорожной службы.
@@ -26,6 +52,7 @@ export function holidaysRow(set, windows, fmt) {
     const items = (set.items || [])
         .map(h => ({ h, from: parseLocalDate(h.start), to: parseLocalDate(h.end) }))
         .filter(x => windows.some(w => x.to >= w.entry && x.from <= w.exit))
+        .reduce(mergeRegional, [])
         .map(({ h, from, to }) => {
             const notes = [];
             if (h.kind === 'public') {
@@ -57,7 +84,10 @@ export function holidaysRow(set, windows, fmt) {
             }
             // В пакете — до 4 названий и общее число регионов.
             const regions = h.nationwide ? null : (h.regions || []).map(x => (typeof x === 'string' ? x : x.name || x.code));
-            if (regions?.length) {
+            const regionsN = h.regions_n ?? regions?.length ?? 0;
+            if (h.kind === 'school' && set.school_regions > 1 && regionsN >= set.school_regions) {
+                notes.push(fmt.t('hol_all_regions'));
+            } else if (regions?.length) {
                 const more = (h.regions_n ?? regions.length) - HOLIDAY_REGIONS_SHOWN;
                 notes.push(fmt.t('hol_regions', { list: regions.slice(0, HOLIDAY_REGIONS_SHOWN).join(', ') + (more > 0 ? ` +${more}` : '') }));
             }
@@ -65,7 +95,7 @@ export function holidaysRow(set, windows, fmt) {
             return {
                 kind: h.kind, level: h.category, name: h.name,
                 local: h.name_local && h.name_local !== h.name ? h.name_local : null,
-                date: h.start === h.end ? fmt.dateShort(from) : `${fmt.dateShort(from)} – ${fmt.dateShort(to)}`,
+                date: +from === +to ? fmt.dateShort(from) : `${fmt.dateShort(from)} – ${fmt.dateShort(to)}`,
                 notes, source: h.source_url,
             };
         });

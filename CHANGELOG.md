@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-28
+
+### Fixed — MCP v0.13.3
+- The hosted server accepts more argument forms that AI agents send instead of the schema ones, so these calls no
+  longer fail with "Input validation error":
+  - `UK` and `EL` as country codes (mapped to `GB` and `GR`);
+  - `country` instead of `country_code` in country tools, `query` / `q` instead of `search` in `search_stories`;
+  - story categories in words (`Law & Regulations` → `law`); an unknown category is dropped and the text search
+    does the work;
+  - `order: "desc"` / `"asc"` in `rank_food_prices`;
+  - `bbox` with spaces (`22, 36, 27, 40`) in `get_active_fires` and `find_ferries`;
+  - dates as `DD.MM.YYYY` or with a time part in `plan_road_trip` (`start_date`) and `get_holidays` (`from`, `to`);
+  - `waypoints` as one string (`"Munich to Venice"`, `"Milan → Rome"`) in `plan_road_trip` and `estimate_route_tolls`;
+  - a date passed as `from` in `get_customs_rules` (the optional country of departure) is ignored.
+- Roadbook engine in the npm package synced with the site: school holidays shared by all regions are one line,
+  and the weather marks every day of a stay.
+
 ## 2026-11-27
 
 ### Fixed — MCP v0.13.2
