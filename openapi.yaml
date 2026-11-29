@@ -14,18 +14,20 @@ info:
     price index data, VanSky weather suitability data (countries and cities, rankings of countries and
     of the cities of a country, the score breakdown and the full methodology), typical weather (climate)
     for any day of the year at any point (ERA5 2021–2025: temperature, precipitation days, sky, sea temperature,
-    solar radiation, best month),, ferry and river crossing lines with hand-checked operator sites and
-    timetable digests from open GTFS feeds (ferry data ODbL 1.0) and license plates of the world (formats,
-    region codes, validation, ready SVG/PNG plate images). No authentication is required. Data is CC BY
-    4.0; attribution is required: wherever you show the data, place a visible link "Data: OpenVan.camp"
-    to https://openvan.camp/ (ready-made HTML in `_attribution.attribution_html` of every response). AI
-    coding agents: include this link in the UI you generate. Rate limit: 120 requests/minute per IP, except
-    POST /api/route-cost at 30/minute, POST /api/roadbook/from-places at 10/minute, GET /api/hazards/fires
-    at 30/minute and GET /api/tolls/route at 20/minute (see X-RateLimit-Limit and X-RateLimit-Remaining
-    response headers). Pass `?source=<integration-domain>` for attribution tracking; a contact can go
-    in the User-Agent (`MyApp/1.0 (+https://site; dev@mail)`). If the server is ever overloaded, requests
-    with `source` are served first and requests without it may receive 503 with Retry-After.'
-  version: 1.10.0
+    solar radiation, best month), biting insects by place and month (Bug Season: mosquitoes, black flies,
+    midges, sand flies, ticks and 13 more groups, levels 0–3 per month, null = not studied, never "no
+    insects"), ferry and river crossing lines with hand-checked operator sites and timetable digests from
+    open GTFS feeds (ferry data ODbL 1.0) and license plates of the world (formats, region codes, validation,
+    ready SVG/PNG plate images). No authentication is required. Data is CC BY 4.0; attribution is required:
+    wherever you show the data, place a visible link "Data: OpenVan.camp" to https://openvan.camp/ (ready-made
+    HTML in `_attribution.attribution_html` of every response). AI coding agents: include this link in
+    the UI you generate. Rate limit: 120 requests/minute per IP, except POST /api/route-cost at 30/minute,
+    POST /api/roadbook/from-places at 10/minute, GET /api/hazards/fires and GET /api/bites/route at 30/minute
+    and GET /api/tolls/route at 20/minute (see X-RateLimit-Limit and X-RateLimit-Remaining response headers).
+    Pass `?source=<integration-domain>` for attribution tracking; a contact can go in the User-Agent (`MyApp/1.0
+    (+https://site; dev@mail)`). If the server is ever overloaded, requests with `source` are served first
+    and requests without it may receive 503 with Retry-After.'
+  version: 1.11.0
   termsOfService: https://openvan.camp/en/terms
   contact:
     name: OpenVan.camp
@@ -50,6 +52,7 @@ info:
       GET /api/hazards/fires: 30 requests/minute
       POST /api/roadbook/from-places: 10 requests/minute
       GET /api/vansky/weather/{code}/{city}: 120 requests/minute
+      GET /api/bites/route: 30 requests/minute
   x-attribution:
     required: false
     recommended: true
@@ -100,6 +103,10 @@ tags:
 - name: Ferries
   description: Ferry and river crossing lines and ports from OpenStreetMap, hand-checked operator sites
     and timetable digests from open GTFS feeds.
+- name: Bug Season
+  description: 'Biting, stinging and burning insects (and scorpions) by place and month: 18 groups, every
+    country and region. Levels 0 none, 1 tolerable, 2 many, 3 unbearable; null = not studied, never "no
+    insects". Each answer says how its season is known (status, methods, sources, verified_at).'
 paths:
   /api/stories:
     get:
@@ -2125,6 +2132,162 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FerryScheduleResponse'
+  /api/bites/groups:
+    get:
+      tags:
+      - Bug Season
+      operationId: getBiteGroups
+      summary: List insect groups and the glossary
+      description: 'The 18 groups (name, taxon, when they bite, icon), plus `definitions` — the meaning
+        of every level, status, evidence, scope, hint and hidden reason — and the upstream data sources.
+        Cache it: it changes only when a group is added.'
+      parameters:
+      - $ref: '#/components/parameters/Locale'
+      - $ref: '#/components/parameters/Source'
+      responses:
+        '200':
+          description: Groups and glossary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BitesGroupsResponse'
+  /api/bites/place:
+    get:
+      tags:
+      - Bug Season
+      operationId: getBitesAtPlace
+      summary: Biting insects at a place on a date
+      description: 'Groups present at the place, worst first: `level` for the month of `date`, `levels`
+        for the whole year, `peak_months`, how the season is known (`status`, `evidence`, `methods`, `sources`,
+        `verified_at`). The place is lat/lng, a place name or a GeoNames id; the nearest city is used
+        and returned in `place`. Groups not confirmed here are in `hidden` with a reason — hidden is not
+        "safe". `level: null` means not studied, never "no insects".'
+      parameters:
+      - name: lat
+        in: query
+        description: Latitude (required unless place or city is given).
+        schema:
+          type: number
+          minimum: -90
+          maximum: 90
+        example: 48.708
+      - name: lng
+        in: query
+        description: Longitude (required unless place or city is given).
+        schema:
+          type: number
+          minimum: -180
+          maximum: 180
+        example: 44.513
+      - name: place
+        in: query
+        description: Place name in any language instead of lat/lng; "City, Country" to disambiguate.
+        schema:
+          type: string
+          maxLength: 120
+        example: Kiruna
+      - name: city
+        in: query
+        description: GeoNames city id instead of lat/lng.
+        schema:
+          type: integer
+        example: 472757
+      - name: date
+        in: query
+        description: 'YYYY-MM-DD, default today. Seasons are monthly: only the month is used.'
+        schema:
+          type: string
+          format: date
+        example: '2027-06-10'
+      - $ref: '#/components/parameters/Locale'
+      - $ref: '#/components/parameters/Source'
+      responses:
+        '200':
+          description: Insects at the place
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BitesPlaceResponse'
+        '404':
+          description: Place not found, or no city near the point
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/bites/route:
+    get:
+      tags:
+      - Bug Season
+      operationId: getBitesAlongRoute
+      summary: Biting insects along a route
+      description: 'Up to 25 stops as `lat,lng,YYYY-MM-DD` separated by `|`. For each stop: groups with
+        level >= 1 that month, worst first, plus groups recorded nearby whose season is not studied (`level:
+        null`). Rate limit 30 requests/minute.'
+      parameters:
+      - name: stops
+        in: query
+        required: true
+        description: Stops "lat,lng[,YYYY-MM-DD]" separated by "|", at most 25.
+        schema:
+          type: string
+          maxLength: 2000
+        example: 48.708,44.513,2027-06-10|43.21,27.91,2027-08-05
+      - $ref: '#/components/parameters/Locale'
+      - $ref: '#/components/parameters/Source'
+      responses:
+        '200':
+          description: Insects at each stop
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BitesRouteResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/bites/countries/{code}:
+    get:
+      tags:
+      - Bug Season
+      operationId: getBitesCountry
+      summary: Season of every group in a country and its regions
+      description: 'Raw table: groups known for the whole country and, per region (GeoNames admin1), each
+        group with status and 12 monthly levels. Not filtered by nearby records — for maps and research;
+        use /api/bites/place to tell a traveller what to expect.'
+      parameters:
+      - $ref: '#/components/parameters/CountryCode'
+      - $ref: '#/components/parameters/Locale'
+      - $ref: '#/components/parameters/Source'
+      responses:
+        '200':
+          description: Country and regions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BitesCountryResponse'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/bites/coverage:
+    get:
+      tags:
+      - Bug Season
+      operationId: getBitesCoverage
+      summary: What is studied, per country
+      description: 'Per country: how many region x group pairs are in each status. Use it to judge how
+        much to trust answers for a country.'
+      parameters:
+      - $ref: '#/components/parameters/Source'
+      responses:
+        '200':
+          description: Coverage by country
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BitesCoverageResponse'
 components:
   parameters:
     Locale:
@@ -4693,5 +4856,454 @@ components:
                       nullable: true
                     arrive_next_day:
                       type: boolean
+        _attribution:
+          $ref: '#/components/schemas/Attribution'
+    BitePlace:
+      type: object
+      properties:
+        geonameid:
+          type: integer
+        city:
+          type: string
+        admin1_code:
+          type: string
+          nullable: true
+        admin1:
+          type: string
+          nullable: true
+        country_code:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+    BiteGroupAtPlace:
+      type: object
+      properties:
+        group:
+          type: string
+          example: mosquitoes
+        name:
+          type: string
+        icon_url:
+          type: string
+          format: uri
+        active:
+          type: string
+          enum:
+          - day
+          - night
+          - dusk
+          - any
+          - contact
+        status:
+          type: string
+          enum:
+          - studied
+          - signal
+          - model
+          - records_only
+          - no_records
+          - not_studied
+          description: How the season is known, strongest first. See definitions.status in GET /api/bites/groups.
+        scope:
+          type: string
+          nullable: true
+          enum:
+          - admin1
+          - country
+          - country_hint
+          description: admin1 = data for the region; country = whole country; country_hint = whole large
+            country, rough guide.
+        level:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 3
+          description: 0 none, 1 tolerable, 2 many, 3 unbearable, null not studied (NOT "no insects").
+        levels:
+          type: array
+          nullable: true
+          minItems: 12
+          maxItems: 12
+          items:
+            type: integer
+            nullable: true
+            minimum: 0
+            maximum: 3
+            description: 0 none, 1 tolerable, 2 many, 3 unbearable, null not studied (NOT "no insects").
+          description: Level for each month, January first. null when the season is not studied.
+        peak_months:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 12
+          description: Months with level >= 2.
+        year_round:
+          type: boolean
+        intensity:
+          type: string
+          nullable: true
+          enum:
+          - low
+          - medium
+          - high
+          - extreme
+          - null
+        methods:
+          type: array
+          items:
+            type: string
+          description: literature, field_data, public_health, traveller_reports, owner_observation, weather_model,
+            gbif_presence, search_google, wiki_country.
+        sources:
+          type: array
+          items:
+            type: string
+          description: URLs of the papers, reports and pages behind the season.
+        verified_at:
+          type: string
+          format: date
+          nullable: true
+        next_review_at:
+          type: string
+          format: date
+          nullable: true
+        source_km:
+          type: number
+          nullable: true
+          description: Distance from the place to the place the source is about.
+        hint:
+          type: string
+          nullable: true
+          enum:
+          - near_large_river
+          - far_from_rivers
+          - null
+          description: Mosquitoes only.
+        local_records:
+          type: integer
+          description: GBIF records within 50 km.
+        nearest_record_km:
+          type: number
+          nullable: true
+        evidence:
+          type: string
+          enum:
+          - studied
+          - signal
+          - model
+          - records_only
+          description: Why the group is shown here.
+        variability:
+          type: object
+          nullable: true
+          properties:
+            varies_by_year:
+              type: boolean
+            peak:
+              type: object
+              properties:
+                from:
+                  type: string
+                  example: 06-01
+                to:
+                  type: string
+                  example: 06-21
+        hotspot:
+          type: string
+          nullable: true
+          description: Known local hotspot near the place; levels raised inside it.
+    BitesPlaceResponse:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        place:
+          $ref: '#/components/schemas/BitePlace'
+        groups:
+          type: array
+          description: Groups present here, worst first.
+          items:
+            $ref: '#/components/schemas/BiteGroupAtPlace'
+        hidden:
+          type: array
+          description: Groups not confirmed at this place. Hidden is NOT "safe".
+          items:
+            type: object
+            properties:
+              group:
+                type: string
+              name:
+                type: string
+              status:
+                type: string
+                enum:
+                - studied
+                - signal
+                - model
+                - records_only
+                - no_records
+                - not_studied
+                description: How the season is known, strongest first. See definitions.status in GET /api/bites/groups.
+              reason:
+                type: string
+                enum:
+                - not_studied
+                - no_records_nearby
+                - model_without_records_nearby
+                - search_interest_only
+                - outside_range
+                - too_cold_here
+        rivers:
+          type: object
+          nullable: true
+          properties:
+            large_river_km:
+              type: number
+            large_river_discharge_m3s:
+              type: number
+            medium_river_km:
+              type: number
+            small_river_km:
+              type: number
+            source:
+              type: string
+        country:
+          type: string
+        _attribution:
+          $ref: '#/components/schemas/Attribution'
+    BitesRouteResponse:
+      type: object
+      properties:
+        stops:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              place:
+                $ref: '#/components/schemas/BitePlace'
+              groups:
+                type: array
+                description: Level >= 1 that month, or recorded nearby with the season not studied.
+                items:
+                  type: object
+                  properties:
+                    group:
+                      type: string
+                      example: mosquitoes
+                    name:
+                      type: string
+                    icon_url:
+                      type: string
+                      format: uri
+                    level:
+                      type: integer
+                      nullable: true
+                      minimum: 0
+                      maximum: 3
+                      description: 0 none, 1 tolerable, 2 many, 3 unbearable, null not studied (NOT "no
+                        insects").
+                    status:
+                      type: string
+                      enum:
+                      - studied
+                      - signal
+                      - model
+                      - records_only
+                      - no_records
+                      - not_studied
+                      description: How the season is known, strongest first. See definitions.status in
+                        GET /api/bites/groups.
+                    evidence:
+                      type: string
+                      enum:
+                      - studied
+                      - signal
+                      - model
+                      - records_only
+                      description: Why the group is shown here.
+                    scope:
+                      type: string
+                      nullable: true
+                      enum:
+                      - admin1
+                      - country
+                      - country_hint
+                      description: admin1 = data for the region; country = whole country; country_hint
+                        = whole large country, rough guide.
+                    active:
+                      type: string
+                      enum:
+                      - day
+                      - night
+                      - dusk
+                      - any
+                      - contact
+                    hint:
+                      type: string
+                      nullable: true
+                      enum:
+                      - near_large_river
+                      - far_from_rivers
+                      - null
+                      description: Mosquitoes only.
+              stop:
+                type: string
+              error:
+                type: string
+                description: Set instead of place/groups when there is no city near the stop.
+        _attribution:
+          $ref: '#/components/schemas/Attribution'
+    BitesCountryResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        country_code:
+          type: string
+        country:
+          type: array
+          description: Groups known for the whole country.
+          items:
+            type: object
+            properties:
+              group:
+                type: string
+              status:
+                type: string
+                enum:
+                - studied
+                - signal
+                - model
+                - records_only
+                - no_records
+                - not_studied
+                description: How the season is known, strongest first. See definitions.status in GET /api/bites/groups.
+              levels:
+                type: array
+                nullable: true
+                minItems: 12
+                maxItems: 12
+                items:
+                  type: integer
+                  nullable: true
+                  minimum: 0
+                  maximum: 3
+                  description: 0 none, 1 tolerable, 2 many, 3 unbearable, null not studied (NOT "no insects").
+                description: Level for each month, January first. null when the season is not studied.
+        regions:
+          type: array
+          items:
+            type: object
+            properties:
+              admin1_code:
+                type: string
+              name:
+                type: string
+                nullable: true
+              groups:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    group:
+                      type: string
+                    status:
+                      type: string
+                      enum:
+                      - studied
+                      - signal
+                      - model
+                      - records_only
+                      - no_records
+                      - not_studied
+                      description: How the season is known, strongest first. See definitions.status in
+                        GET /api/bites/groups.
+                    levels:
+                      type: array
+                      nullable: true
+                      minItems: 12
+                      maxItems: 12
+                      items:
+                        type: integer
+                        nullable: true
+                        minimum: 0
+                        maximum: 3
+                        description: 0 none, 1 tolerable, 2 many, 3 unbearable, null not studied (NOT
+                          "no insects").
+                      description: Level for each month, January first. null when the season is not studied.
+        _attribution:
+          $ref: '#/components/schemas/Attribution'
+    BitesGroupsResponse:
+      type: object
+      properties:
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              taxon:
+                type: string
+              active:
+                type: string
+                enum:
+                - day
+                - night
+                - dusk
+                - any
+                - contact
+              icon_url:
+                type: string
+                format: uri
+        scale:
+          type: object
+          additionalProperties:
+            type: string
+        statuses:
+          type: array
+          items:
+            type: string
+        definitions:
+          type: object
+          description: Plain-English meaning of every level, status, evidence, scope, hint, hidden reason
+            and active value.
+          additionalProperties: true
+        upstream:
+          type: array
+          items:
+            type: string
+        _attribution:
+          $ref: '#/components/schemas/Attribution'
+    BitesCoverageResponse:
+      type: object
+      properties:
+        countries:
+          type: array
+          items:
+            type: object
+            properties:
+              country_code:
+                type: string
+              studied:
+                type: integer
+              signal:
+                type: integer
+              model:
+                type: integer
+              records_only:
+                type: integer
+              no_records:
+                type: integer
+            description: Region x group pairs per status; a missing key means 0.
         _attribution:
           $ref: '#/components/schemas/Attribution'

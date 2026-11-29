@@ -165,6 +165,20 @@ class OpenVanTest(unittest.TestCase):
         with mock.patch("openvan.client.urlopen", fake):
             self.assertFalse(OpenVan().ferries.schedule("r5958961")["available"])
 
+    def test_bites_route_encodes_stops(self):
+        fake, calls = respond({"/api/bites/route": {"stops": []}})
+        with mock.patch("openvan.client.urlopen", fake):
+            OpenVan().bites.route([(48.708, 44.513, "2027-06-10"), (43.21, 27.91)])
+        query = parse_qs(urlparse(calls[0].full_url).query)
+        self.assertEqual(query["stops"], ["48.708,44.513,2027-06-10|43.21,27.91"])
+
+    def test_bites_place_passes_date(self):
+        fake, calls = respond({"/api/bites/place": {"groups": []}})
+        with mock.patch("openvan.client.urlopen", fake):
+            OpenVan().bites.place(48.708, 44.513, date="2027-06-10")
+        query = parse_qs(urlparse(calls[0].full_url).query)
+        self.assertEqual((query["lat"], query["date"]), (["48.708"], ["2027-06-10"]))
+
     def test_roadbook_plan_polls_until_ready(self):
         fake, calls = respond({
             "/api/roadbook/from-places": {"code": "abc12", "status": "building", "url": "/en/roadbook/abc12"},
@@ -212,6 +226,8 @@ class LiveSmokeTest(unittest.TestCase):
         self.assertIn("items", ov.customs.country("TR", from_country="DE"))
         self.assertIn("features", ov.ferries.window((4.9, 58.8, 6.2, 59.4), zoom=9))
         self.assertIn("available", ov.ferries.schedule("r5958961"))
+        self.assertIn("groups", ov.bites.place(48.708, 44.513, date="2027-06-10"))
+        self.assertIn("definitions", ov.bites.groups())
 
 
 if __name__ == "__main__":

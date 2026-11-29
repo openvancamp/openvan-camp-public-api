@@ -1,7 +1,7 @@
 # openvan — Python client for the OpenVan.camp API
 
 Free vanlife & RV travel data in Python: whole-trip roadbooks, fuel prices in 170+ countries, toll roads, ferry
-crossings and timetables, visa and vehicle-import rules, public and school holidays, travel hazards and wildfires, customs rules,
+crossings and timetables, biting insects by place and month, visa and vehicle-import rules, public and school holidays, travel hazards and wildfires, customs rules,
 power plugs, weather suitability scores, food cost index, currency rates, events, news and
 license plates of the world.
 
@@ -47,6 +47,10 @@ ov.holidays.country("DE", from_="2026-10-01", to="2026-12-31", kind="school")
 # Ferries in the Tyrrhenian Sea (OpenStreetMap, ODbL) and the next departures of one line
 lines = [f["properties"] for f in ov.ferries.window((8, 38, 16, 42), zoom=6)["features"] if f["properties"]["kind"] == "route"]
 print(ov.ferries.schedule("r5958961")["directions"][0]["next"])
+
+# Who bites near Kiruna in July (Bug Season): level 0-3 for the month; None = not studied
+for g in ov.bites.place(67.85, 20.22, date="2027-07-10")["groups"]:
+    print(g["name"], g["level"], g["status"])
 
 # A whole trip plan: route, days, budget and rules for every country (waits up to 60 s)
 trip = ov.roadbook.plan(["Munich", "Venice"], inputs={"travelers": ["DE"]})

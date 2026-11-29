@@ -60,6 +60,8 @@ The OpenAPI spec at `/docs.openapi` is generated from the live codebase and is t
 | `GET /api/holidays/countries/{code}?from=&to=` | Public holidays, school holidays (regional) and peak traffic days | 210+ countries |
 | `GET /api/hazards/countries/{code}` | UK FCDO travel advice level and current GDACS natural disasters | — |
 | `GET /api/hazards/fires?bbox=` | NASA FIRMS active fires of the last 48 hours in a bounding box (up to 10°×10°) | worldwide |
+| `GET /api/bites/place?lat=&lng=&date=` | Bug Season: biting insects at a point on a date — 18 groups, level 0–3 by month, status and sources of the season | 250+ countries with regions |
+| `GET /api/bites/route?stops=` | Biting insects at up to 25 dated stops of a route | 250+ countries |
 | `GET /api/ferries?bbox=` | Ferry and river crossing lines and ports (GeoJSON, OpenStreetMap, ODbL) with hand-checked operator sites and booking links | worldwide |
 | `GET /api/ferries/{id}/schedule` | Timetable digest from open GTFS feeds: next departures, weekdays, rhythm, travel time | 820 crossings (Oct 2026) |
 | `GET /api/electricity/countries/{code}` | Plug types, mains voltage and frequency, campsite hook-up (CEE17) | 220+ countries |
@@ -435,6 +437,40 @@ curl https://openvan.camp/api/roadbook/wqhk8/status
 
 ---
 
+## Bug Season (biting insects) — `/api/bites/*`
+
+Which biting, stinging and burning insects a traveller meets at a place in a given month: mosquitoes,
+black flies, biting midges, sand flies, horse flies, stable flies, ticks, chiggers, tsetse, kissing bugs,
+scorpions and more — 18 groups for every country and its regions (state, province, oblast).
+
+```bash
+# Who bites near Volgograd on 10 June: level for the month, all 12 months, peak months, sources
+curl "https://openvan.camp/api/bites/place?lat=48.708&lng=44.513&date=2027-06-10&locale=en"
+
+# The same for the stops of a route, "lat,lng,YYYY-MM-DD" separated by "|", up to 25
+curl "https://openvan.camp/api/bites/route?stops=48.708,44.513,2027-06-10|43.21,27.91,2027-08-05"
+
+# Raw table for a country and its regions; what is studied per country
+curl https://openvan.camp/api/bites/countries/FI
+curl https://openvan.camp/api/bites/coverage
+
+# The 18 groups with icons, and definitions of every level, status and field
+curl "https://openvan.camp/api/bites/groups?locale=en"
+```
+
+- Levels: `0` none, `1` tolerable, `2` many, `3` unbearable. **`null` means "not studied", never
+  "no insects"** — and a group in `hidden` is "not confirmed at this place", not "absent".
+- Every group says how its season is known: `status` `studied` (two or more independent sources),
+  `signal` (one source), `model` (ERA5 weather estimate where the group occurs), `records_only` (found
+  here, season unknown), with `methods`, `sources` (links) and `verified_at`. Show `model` as an estimate.
+- Seasons are monthly; the day in `date` only picks the month. `hotspot` and `variability` mark known
+  local hotspots and years that differ a lot (with the usual peak dates).
+- Sources: research papers (Europe PMC), field trapping (VecDyn), public health agencies, traveller
+  reports, GBIF occurrence records, search interest, ERA5 weather (Copernicus), HydroRIVERS.
+- `/api/bites/route` is limited to 30 requests per minute.
+
+---
+
 ## Holidays, Hazards, Power Plugs, Customs
 
 Trip-planning data for a country you are about to drive into. Every list endpoint has a
@@ -506,7 +542,7 @@ Accept: application/json
 
 ## Rate Limiting
 
-120 requests per minute per IP, the same for everyone. `source` does not raise it, but if the server is ever overloaded, requests without `source` may receive `503` with `Retry-After` first (see [Identify your integration](#identify-your-integration)). Please be responsible:
+120 requests per minute per IP, the same for everyone (lower for compute-heavy endpoints: `POST /api/route-cost`, `GET /api/hazards/fires` and `GET /api/bites/route` — 30, `GET /api/tolls/route` — 20, `POST /api/roadbook/from-places` — 10, plate images — 60). `source` does not raise it, but if the server is ever overloaded, requests without `source` may receive `503` with `Retry-After` first (see [Identify your integration](#identify-your-integration)). Please be responsible:
 - Cache fuel prices for at least 6 hours
 - Cache currency rates for at least 1 hour
 - Cache stories/events for at least 15 minutes
