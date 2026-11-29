@@ -1,6 +1,6 @@
 ---
 name: openvan-api
-description: Build websites, apps, bots and dashboards on the free OpenVan.camp travel data API (no key, CORS) or its SDKs (@openvancamp/sdk for JS/TS, openvan for Python) — fuel prices in 170+ countries, route fuel and toll cost, ferry crossings and timetables, whole-trip roadbooks, visa and vehicle-import rules, public and school holidays, travel hazards and wildfires, power plugs, customs rules, weather suitability scores, food price index, currency rates, vanlife events, news and license plate images. Use when code calls openvan.camp/api, imports @openvancamp/sdk or openvan, or the user wants fuel, toll, visa, holiday or road-trip data in their product.
+description: Build websites, apps, bots and dashboards on the free OpenVan.camp travel data API (no key, CORS) or its SDKs (@openvancamp/sdk for JS/TS, openvan for Python) — fuel prices in 170+ countries, route fuel and toll cost, ferry crossings and timetables, biting insects by place and month, whole-trip roadbooks, visa and vehicle-import rules, public and school holidays, travel hazards and wildfires, power plugs, customs rules, weather suitability scores, food price index, currency rates, vanlife events, news and license plate images. Use when code calls openvan.camp/api, imports @openvancamp/sdk or openvan, or the user wants fuel, toll, visa, holiday or road-trip data in their product.
 license: MIT
 metadata:
   author: OpenVan.camp
@@ -59,6 +59,11 @@ code against it; interactive docs at <https://openvan.camp/docs>. Endpoint list:
   you build from them under ODbL. Timetables carry the license of their GTFS feed (`sources`).
   `motorcar` missing means unknown, not "no cars"; `available: false` on a schedule means no open
   timetable, not "no ferry".
+- **Bug Season: `null` is "not studied", not "no insects".** `level: null`, an empty list and
+  a group in `hidden` all mean "not confirmed here", never "safe". Show the `status` (`studied` >
+  `signal` > `model` > `records_only`) — `model` is a weather estimate, label it as such — and the
+  `sources` links. Seasons are monthly: the day in `date` only picks the month. Fetch
+  `GET /api/bites/groups` once for names, icons and `definitions` to explain the levels.
 - **Hazards are the situation now**, not a forecast; a new fire bbox may answer "being loaded,
   retry in a minute" the first time.
 - **Locales:** `en`, `ru`, `de`, `fr`, `es`, `pt`, `tr`.
@@ -66,7 +71,7 @@ code against it; interactive docs at <https://openvan.camp/docs>. Endpoint list:
 ## Limits and caching
 
 120 requests per minute per IP (`X-RateLimit-*` headers; 429 when exceeded), 10 roadbooks per
-minute, 60 per minute for plate images. Cache fuel prices for at least 6 hours (poll no faster
+minute, 30 per minute for `/api/bites/route`, 60 per minute for plate images. Cache fuel prices for at least 6 hours (poll no faster
 than every 10 minutes), currency rates for at least 1 hour, events and stories for at least
 15 minutes. Plate image URLs are immutable — cache them forever. In a browser widget, fetch once
 per page view; on a server, cache and serve your own copy.

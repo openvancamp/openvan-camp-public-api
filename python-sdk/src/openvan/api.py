@@ -49,6 +49,7 @@ class OpenVan:
         self.customs = Customs(self.client)
         self.roadbook = Roadbook(self.client)
         self.ferries = Ferries(self.client)
+        self.bites = Bites(self.client)
 
 
 class _Resource:
@@ -431,3 +432,32 @@ class Ferries(_Resource):
         ``available: False`` means no open timetable is matched, not that the ferry does not run.
         """
         return self.client.get(f"/api/ferries/{quote(id)}/schedule")
+
+
+class Bites(_Resource):
+    """Bug Season: biting, stinging and burning insects by place and month.
+
+    ``level`` is 0 none, 1 tolerable, 2 many, 3 unbearable. ``None`` means "not studied", never
+    "no insects"; a group in ``hidden`` is not confirmed at that place, which is not "absent".
+    """
+
+    def groups(self, locale: Optional[str] = None) -> JSON:
+        """The 18 groups (name, taxon, when they bite, icon) and ``definitions`` of every level and field."""
+        return self.client.get("/api/bites/groups", {"locale": locale})
+
+    def place(self, lat: float, lng: float, date: Optional[str] = None, locale: Optional[str] = None) -> JSON:
+        """Groups at a point, worst first, with the level for the month of ``date`` (YYYY-MM-DD) and all 12 months."""
+        return self.client.get("/api/bites/place", {"lat": lat, "lng": lng, "date": date, "locale": locale})
+
+    def route(self, stops: Sequence[Tuple[Any, ...]], locale: Optional[str] = None) -> JSON:
+        """Up to 25 stops as ``(lat, lng)`` or ``(lat, lng, "YYYY-MM-DD")``. 30 requests per minute."""
+        encoded = "|".join(",".join(str(v) for v in stop) for stop in stops)
+        return self.client.get("/api/bites/route", {"stops": encoded, "locale": locale})
+
+    def country(self, code: str, locale: Optional[str] = None) -> JSON:
+        """Season of every group in a country and each of its regions (status, 12 monthly levels)."""
+        return self.client.get(f"/api/bites/countries/{code.upper()}", {"locale": locale})
+
+    def coverage(self) -> JSON:
+        """What is studied: per country, how many region × group pairs are in each status."""
+        return self.client.get("/api/bites/coverage")

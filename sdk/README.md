@@ -14,6 +14,7 @@ Official JavaScript/TypeScript SDK for [OpenVan.camp](https://openvan.camp) — 
 - **Holidays** — public, school (regional) and peak traffic days (210+ countries)
 - **Travel hazards** — FCDO advice level, GDACS disasters, NASA FIRMS active fires
 - **Ferries** — ferry and river crossings worldwide (OpenStreetMap, ODbL) with verified operator sites, and open timetables
+- **Bug Season** — biting insects (mosquitoes, black flies, midges, sand flies, ticks…) by place and month, every country and region
 - **Power plugs** — plug types, voltage, campsite hook-up (220+ countries)
 - **Customs** — what you may bring in by car, with official quotes
 
@@ -315,6 +316,25 @@ const next = await ov.ferries.schedule("r5958961");            // Mortavika – 
 ```
 
 Lines and ports are OpenStreetMap data (ODbL): credit "© OpenStreetMap contributors" next to them.
+
+---
+
+### `ov.bites`
+
+| Method | Returns |
+|---|---|
+| `.place(lat, lng, { date?, locale? })` | Groups at the place, worst first: `level` 0–3 for the month, `levels` for 12 months, `peak_months`, `status`, `sources`; unconfirmed groups in `hidden` |
+| `.route([{ lat, lng, date? }, …], locale?)` | The same for up to 25 dated stops (30 requests/minute) |
+| `.country(code, locale?)` | Season of every group in a country and each region |
+| `.groups(locale?)` | The 18 groups with icons, and `definitions` of every level, status and field |
+| `.coverage()` | What is studied, per country |
+
+```ts
+const june = await ov.bites.place(48.708, 44.513, { date: "2027-06-10" });   // Volgograd: black flies 3
+const trip = await ov.bites.route([{ lat: 67.85, lng: 20.22, date: "2027-07-10" }]); // Kiruna in July
+```
+
+`level: null` means "not studied", never "no insects"; a group in `hidden` is not confirmed there, not absent.
 
 ---
 

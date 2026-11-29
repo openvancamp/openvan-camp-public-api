@@ -61,6 +61,7 @@ export class OpenVan {
   readonly customs: CustomsResource;
   readonly roadbook: RoadbookResource;
   readonly ferries: FerriesResource;
+  readonly bites: BitesResource;
 
   constructor(options: OpenVanClientOptions = {}) {
     this.client = new OpenVanClient(options);
@@ -79,6 +80,7 @@ export class OpenVan {
     this.customs = new CustomsResource(this.client);
     this.roadbook = new RoadbookResource(this.client);
     this.ferries = new FerriesResource(this.client);
+    this.bites = new BitesResource(this.client);
   }
 }
 
@@ -626,5 +628,51 @@ class FerriesResource {
    */
   async schedule(id: string): Promise<unknown> {
     return this.client.get(`/api/ferries/${encodeURIComponent(id)}/schedule`);
+  }
+}
+
+// ─── Bug Season (biting insects) ─────────────────────────────────────────────
+
+/** A route stop for `bites.route()`; `date` is YYYY-MM-DD (default today). */
+export interface BiteStop {
+  lat: number;
+  lng: number;
+  date?: string;
+}
+
+class BitesResource {
+  constructor(private readonly client: OpenVanClient) {}
+
+  /**
+   * The 18 insect groups (name, taxon, when they bite, icon) and `definitions` — the meaning of every
+   * level, status and field. Changes rarely: fetch once and cache.
+   */
+  async groups(locale?: Locale): Promise<unknown> {
+    return this.client.get("/api/bites/groups", { locale });
+  }
+
+  /**
+   * Biting insects at a point on a date: groups present there, worst first, with `level` (0–3) for the
+   * month and `levels` for all 12 months. `level: null` and groups in `hidden` mean "not studied / not
+   * confirmed here", never "no insects". Only the month of `date` matters.
+   */
+  async place(lat: number, lng: number, options: { date?: string; locale?: Locale } = {}): Promise<unknown> {
+    return this.client.get("/api/bites/place", { lat, lng, ...options });
+  }
+
+  /** Biting insects at up to 25 dated stops of a route (level ≥ 1 that month, worst first). 30 requests/minute. */
+  async route(stops: BiteStop[], locale?: Locale): Promise<unknown> {
+    const encoded = stops.map((s) => [s.lat, s.lng, s.date].filter((v) => v !== undefined).join(",")).join("|");
+    return this.client.get("/api/bites/route", { stops: encoded, locale });
+  }
+
+  /** Raw season table of a country and each of its regions (status and 12 monthly levels per group). */
+  async country(code: string, locale?: Locale): Promise<unknown> {
+    return this.client.get(`/api/bites/countries/${code.toUpperCase()}`, { locale });
+  }
+
+  /** What is studied: per country, how many region × group pairs are in each status. */
+  async coverage(): Promise<unknown> {
+    return this.client.get("/api/bites/coverage");
   }
 }

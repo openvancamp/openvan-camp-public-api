@@ -14,6 +14,11 @@ Add `source=<your-app>` and, where text is returned, `locale=<en|ru|de|fr|es|pt|
 | `GET /api/holidays/countries/{code}?from=&to=` | Public holidays, school holidays (regional) and peak traffic days | 210+ countries |
 | `GET /api/hazards/countries/{code}` | UK FCDO travel advice level and current GDACS natural disasters | — |
 | `GET /api/hazards/fires?bbox=` | NASA FIRMS active fires of the last 48 hours in a bounding box (up to 10°×10°) | worldwide |
+| `GET /api/bites/place?lat=&lng=&date=` | Bug Season: biting insects at a point on a date — 18 groups, level 0–3 for the month and all 12 months, peak months, status and sources of the season; groups not confirmed nearby in `hidden` | 250+ countries with regions |
+| `GET /api/bites/route?stops=` | The same for up to 25 stops `lat,lng,YYYY-MM-DD` separated by `\|` (30 requests/minute) | 250+ countries |
+| `GET /api/bites/countries/{code}` | Season of every group in a country and each of its regions (status, 12 monthly levels) | 250+ countries |
+| `GET /api/bites/groups` | The 18 groups (name, taxon, when they bite, icon) and `definitions` — the meaning of every level, status and field | — |
+| `GET /api/bites/coverage` | What is studied: per country, region × group pairs in each status | — |
 | `GET /api/ferries?bbox=&zoom=` | Ferry and river crossing lines and ports (GeoJSON, OpenStreetMap, ODbL) with hand-checked operator sites and booking links | worldwide |
 | `GET /api/ferries/{id}` | One line or port: all tags, verified operator site, both ends with country and nearest town | — |
 | `GET /api/ferries/{id}/schedule` | Timetable digest from open GTFS feeds: next departures, weekdays, rhythm, travel time | 820 crossings (Oct 2026) |
