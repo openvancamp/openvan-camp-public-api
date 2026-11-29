@@ -2,6 +2,10 @@
 
 ## 2026-11-29
 
+### Changed — MCP v0.14.3
+- The `get_biting_insects` card links to the new Bug Season world map (`/{locale}/tools/bug-season`): month slider,
+  filters by group and the season of any place on a click.
+
 ### Changed — MCP v0.14.2
 - `plan_road_trip` annotations now match what it does: every call saves a new anonymous roadbook on openvan.camp
   and returns its link, so `readOnlyHint` and `idempotentHint` are `false` (`destructiveHint` stays `false`: nothing
