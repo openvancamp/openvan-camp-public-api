@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-29
+
+### Added — Bug Season API, MCP v0.14.0, SDK JS 1.6.0 / Python 0.5.0, plugin 1.0.7
+- Bug Season in the public API (`/api/bites/*`, OpenAPI 1.11.0): which biting, stinging and burning insects (and
+  ticks and scorpions) to expect at a place in a given month — 18 groups for every country and its regions, level
+  `0` none … `3` unbearable for each month, peak months, how the season is known (`status`, `methods`, `sources`,
+  `verified_at`). `level: null` means "not studied", never "no insects"; a group in `hidden` is not confirmed at
+  that place, not absent.
+  - `GET /api/bites/place` — a point (`lat`, `lng`), a place name (`place`, any language) or a GeoNames id, and a date;
+  - `GET /api/bites/route` — up to 25 dated stops (30 requests/minute);
+  - `GET /api/bites/countries/{code}`, `GET /api/bites/coverage`;
+  - `GET /api/bites/groups` — the 18 groups with icons and `definitions`, a glossary of every field.
+- MCP: new tool `get_biting_insects` (33 read-only tools) with an interactive card: levels by group and a
+  12-month strip.
+- SDK: `ov.bites` in JavaScript (`place`, `route`, `country`, `groups`, `coverage`) and Python.
+- Skills: `openvan-api` and `openvan-travel` explain the "not studied is not absent" rule.
+
 ## 2026-11-28
 
 ### Fixed — MCP v0.13.3

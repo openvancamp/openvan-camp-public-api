@@ -1,6 +1,6 @@
 ---
 name: openvan-travel
-description: Answer road-trip, campervan, motorhome, RV and vanlife travel questions with live OpenVan.camp data — a whole-trip plan between places, fuel prices by country, toll roads and vignettes, ferry crossings and timetables, visa and vehicle-import rules for a passport, customs at the border, public and school holidays, travel hazards and wildfires, power plugs, weather for travelling and sleeping in a van, food costs, currency, vanlife events and news, license plates. Use when the user plans a trip by car or campervan, or asks about any of these for a country or route.
+description: Answer road-trip, campervan, motorhome, RV and vanlife travel questions with live OpenVan.camp data — a whole-trip plan between places, fuel prices by country, toll roads and vignettes, ferry crossings and timetables, visa and vehicle-import rules for a passport, customs at the border, public and school holidays, travel hazards and wildfires, biting insects (mosquitoes, ticks, midges) by place and month, power plugs, weather for travelling and sleeping in a van, food costs, currency, vanlife events and news, license plates. Use when the user plans a trip by car or campervan, or asks about any of these for a country or route.
 license: MIT
 metadata:
   author: OpenVan.camp
@@ -36,13 +36,16 @@ If the `openvan` MCP tools are not available, call the REST API instead — the 
    currency, the unit and a link to the source page. A grade's unit and currency can differ from
    the country's (Colombia sells petrol by the gallon; Venezuela prices petrol in VES and diesel
    in USD) — the tools already account for it, so do not "fix" the numbers.
-6. **Hazards are the situation now, not a forecast.** Weather scores (0–100) rate how good the
+6. **Biting insects: "season not studied" is not "no insects".** A group missing from the answer is
+   not confirmed at that place, which is not the same as absent. Weather-model levels are estimates;
+   say so and pass on the source links.
+7. **Hazards are the situation now, not a forecast.** Weather scores (0–100) rate how good the
    weather is for travelling and sleeping in a van, not how warm it is.
    Weather tools cover today and the coming 7 days. For a later date or "when is the best time to
    go", `get_city_climate` gives the typical weather (climate, ERA5 2021–2025): say it is what the
    weather is usually like on that date, not a forecast.
-7. **License plates:** explain formats and region codes; never try to identify a vehicle owner.
-8. **Sources:** each tool result carries the URL of the page it comes from; include it where the
+8. **License plates:** explain formats and region codes; never try to identify a vehicle owner.
+9. **Sources:** each tool result carries the URL of the page it comes from; include it where the
    user would want to check details or read more.
 
 ## Which tool
@@ -57,6 +60,7 @@ If the `openvan` MCP tools are not available, call the REST API instead — the 
 | Customs limits at the border | `get_customs_rules` |
 | Public, school holidays, peak traffic days | `get_holidays` |
 | Is it safe now, disasters / wildfires near a place | `get_travel_hazards` / `get_active_fires` |
+| Mosquitoes, midges, ticks or other biting insects at a place in a month / when to go without them | `get_biting_insects` (place or lat/lng, `date`) |
 | Ferries to an island or across a sea, strait or river / next departure, crossing time | `find_ferries` (bbox, narrow with `query` = port or operator), then `get_ferry_schedule` with its id |
 | Sockets, voltage, campsite hook-up | `get_power_plugs` |
 | Weather for one city / a country / where to go for good weather | `get_city_travel_weather` / `get_country_travel_weather` / `list_best_weather_countries` (`period=week` for this week: the OpenVan.camp ranking) |

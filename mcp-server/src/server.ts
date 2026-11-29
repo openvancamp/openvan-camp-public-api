@@ -69,6 +69,7 @@ import {
   getTravelHazards,
   getTravelHazardsInput,
 } from "./tools/hazards.js";
+import { getBitingInsects, getBitingInsectsInput } from "./tools/bites.js";
 import { getPowerPlugs, getPowerPlugsInput } from "./tools/electricity.js";
 import { findFerries, findFerriesInput, getFerrySchedule, getFerryScheduleInput } from "./tools/ferries.js";
 import { getCustomsRules, getCustomsRulesInput } from "./tools/customs.js";
@@ -154,6 +155,7 @@ const INSTRUCTIONS = [
   "Always pass locale = the language the user writes in (en, ru, de, fr, es, pt, tr): answers, cards, place names and units follow it.",
   "When the user describes a trip from A to B (or several stops), call plan_road_trip first: it returns the whole trip (route, days, budget, visas, vehicle stay, road rules, holidays, hazards) in one call. Use the single-topic tools only for follow-up questions.",
   "Weather: get_city_travel_weather for a city, get_country_travel_weather for a country (it also names the best and worst cities for the coming week), list_best_weather_countries to choose where to go. These cover today and the coming 7 days; for a later date or 'when is the best time to go', get_city_climate gives the typical weather (climate, 2021–2025) on any day of the year and the best month.",
+  "Biting insects (get_biting_insects): a season that is not studied, or a group not confirmed at a place, means OpenVan.camp has no data there, not that there are no insects.",
   "A 'no data' answer means OpenVan.camp has no data for it, not that nothing applies: never tell the user a border is open, a road is free or a date has no holidays because data is missing.",
   "Prices in the cards are converted with fresh exchange rates; quote them as approximate and give the source link.",
 ].join("\n");
@@ -603,6 +605,20 @@ export function createServer(host: HostKind = "other"): McpServer {
       _meta: toolUiMeta(WIDGETS.country, "Checking active fires…", "Fires ready"),
     },
     withAttribution(withCardLocale(getActiveFires))
+  );
+
+  // Bug Season: biting insects by place and month
+  server.registerTool(
+    "get_biting_insects",
+    {
+      title: "Biting Insects At A Place",
+      description:
+        "Which biting, stinging and burning insects to expect at a place in a given month (Bug Season): mosquitoes, black flies, biting midges, sand flies, horse flies, stable flies, ticks, chiggers, tsetse, kissing bugs, scorpions and more — 18 groups for every country and its regions. Each group has a level for the month (0 none, 1 tolerable, 2 many, 3 unbearable), peak months and how the season is known (confirmed, one source, weather estimate, recorded only) with source links. Use it for questions about mosquitoes, midges, ticks or other bugs at a destination or campsite, and for the best time to go without them. Pass a place name or lat and lng, and the travel date.",
+      inputSchema: getBitingInsectsInput,
+      annotations: readOnlyAnnotations("Biting Insects At A Place"),
+      _meta: toolUiMeta(WIDGETS.country, "Checking biting insects…", "Biting insects ready"),
+    },
+    withAttribution(getBitingInsects)
   );
 
   // Power plugs & electricity
