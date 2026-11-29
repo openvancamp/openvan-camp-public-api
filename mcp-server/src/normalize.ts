@@ -64,7 +64,8 @@ export function normalizeCountryArgs(tool: string, args: Record<string, unknown>
   }
   for (const key of COUNTRY_LIST_KEYS) {
     const v = args[key];
-    if (Array.isArray(v)) args[key] = v.map(toIso2);
+    // passports — строка «DE,RU» в схеме, но имя во множественном числе: агенты шлют ["DE"] (29.11).
+    if (Array.isArray(v)) args[key] = key === "passports" ? v.map(toIso2).join(",") : v.map(toIso2);
     else if (typeof v === "string") args[key] = v.split(/\s*[,;]\s*/).map((p) => toIso2(p)).join(",");
   }
   if (FROM_TO_COUNTRY_TOOLS.has(tool)) {
@@ -158,7 +159,11 @@ export function normalizeArgAliases(tool: string, args: Record<string, unknown>)
     const v = slug(args.fuel_type);
     args.fuel_type = FUEL_ALIASES[v] ?? v;
   }
-  if (REGION_TOOLS.has(tool) && typeof args.region === "string") args.region = slug(args.region);
+  if (REGION_TOOLS.has(tool) && typeof args.region === "string") {
+    // «western_europe», «southern_europe» и т. п. (python-агент, 29.11) — во всех трёх инструментах есть europe.
+    const v = slug(args.region);
+    args.region = /^(western|eastern|northern|southern|central)_europe$|^eu$/.test(v) ? "europe" : v;
+  }
   if (tool === "get_currency_rate" && typeof args.amount === "string" && /^\s*\d+([.,]\d+)?\s*$/.test(args.amount)) {
     args.amount = Number(args.amount.trim().replace(",", "."));
   }

@@ -54,7 +54,7 @@ type Group = {
   hint: string | null;
   evidence: string;
   hotspot: string | null;
-  variability: { varies_by_year: boolean; peak: { from: string; to: string } } | null;
+  variability: { varies_by_year: boolean; peak: { from: string; to: string } | null } | null;
 };
 
 type PlaceResponse = {
@@ -96,7 +96,11 @@ export async function getBitingInsects({ place, lat, lng, date, locale }: { plac
       STATUS[g.evidence] ?? g.status,
       g.scope === "country_hint" ? "whole-country data, rough" : "",
       g.hotspot ? `local hotspot: ${g.hotspot}` : "",
-      g.variability ? `strength varies by year, usual peak ${g.variability.peak.from}–${g.variability.peak.to}` : "",
+      g.variability
+        ? g.variability.peak
+          ? `strength varies by year, usual peak ${g.variability.peak.from}–${g.variability.peak.to}`
+          : "strength varies by year"
+        : "",
       g.hint === "near_large_river" ? "near a large river: more mosquitoes" : "",
       g.sources.length ? `sources: ${g.sources.slice(0, 2).join(" ")}` : "",
     ].filter(Boolean);
