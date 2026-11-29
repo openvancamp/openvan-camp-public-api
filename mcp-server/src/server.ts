@@ -93,6 +93,16 @@ const readOnlyAnnotations = (title: string): ToolAnnotations => ({
   title,
 });
 
+// plan_road_trip — исключение: каждый вызов сохраняет на сайте новый анонимный роудбук (POST
+// /api/roadbook/from-places), поэтому не read-only и не идемпотентен. Ничего не удаляет (29.11.2026).
+const CREATES_ROADBOOK: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: true,
+  title: "Plan A Road Trip",
+};
+
 /**
  * CC BY 4.0 требует атрибуции, а 11 из 20 тулов её не ставили — агент пересказывал
  * данные без источника. Подпись добавляется здесь, одним местом: новый тул получит её
@@ -281,9 +291,9 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Plan A Road Trip",
       description:
-        "Plan a road trip by campervan or car between 2-10 places with the OpenVan.camp roadbook: distance, driving time and a day-by-day plan with overnights, budget (fuel, tolls, vignettes, ferries), and for every country on the way the entry rule for the given passports, residence permit and plates, how long you and the vehicle may stay (Schengen 90/180), road rules and city access (low-emission zones and stickers such as Umweltplakette and Crit'Air, Italian ZTL), holidays on the trip dates, safety and power plugs, plus the main warning and a checklist. Returns a link to the full roadbook the user can open, edit and share. Use this first when the user describes a trip from A to B.",
+        "Plan a road trip by campervan or car between 2-10 places with the OpenVan.camp roadbook: distance, driving time and a day-by-day plan with overnights, budget (fuel, tolls, vignettes, ferries), and for every country on the way the entry rule for the given passports, residence permit and plates, how long you and the vehicle may stay (Schengen 90/180), road rules and city access (low-emission zones and stickers such as Umweltplakette and Crit'Air, Italian ZTL), holidays on the trip dates, safety and power plugs, plus the main warning and a checklist. Each call saves a new anonymous roadbook on openvan.camp (no account, nothing existing is changed) and returns its link, where the user can open, edit and share the full plan. Use this first when the user describes a trip from A to B.",
       inputSchema: planRoadTripInput,
-      annotations: readOnlyAnnotations("Plan A Road Trip"),
+      annotations: CREATES_ROADBOOK,
       _meta: toolUiMeta(WIDGETS.trip, "Planning the trip…", "Trip summary ready", true),
     },
     withAttribution(planRoadTrip)

@@ -2,6 +2,11 @@
 
 ## 2026-11-29
 
+### Changed — MCP v0.14.2
+- `plan_road_trip` annotations now match what it does: every call saves a new anonymous roadbook on openvan.camp
+  and returns its link, so `readOnlyHint` and `idempotentHint` are `false` (`destructiveHint` stays `false`: nothing
+  existing is changed or deleted). The description says so. The other 32 tools stay read-only.
+
 ### Fixed — MCP v0.14.1
 - `get_biting_insects` no longer fails with "Cannot read properties of null" at places where a group's strength
   varies by year without a usual peak (black flies in Finnish Lapland): the answer says "strength varies by year".
