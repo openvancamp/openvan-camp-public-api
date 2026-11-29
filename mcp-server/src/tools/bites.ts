@@ -127,8 +127,7 @@ export async function getBitingInsects({ place, lat, lng, date, locale }: { plac
       hotspot: g.hotspot,
     })),
     hidden: d.hidden.length,
-    // Раздела /tools/bug-season ещё нет (29.11.2026): пока ведём на описание API. Появится раздел — перевесить.
-    url: `${SITE}/${lang}/developers#bites`,
+    url: `${SITE}/${lang}/tools/bug-season`,
     locale: locale ?? null,
     source: "OpenVan.camp Bug Season (CC BY 4.0)",
   };
