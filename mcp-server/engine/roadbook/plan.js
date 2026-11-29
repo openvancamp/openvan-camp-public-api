@@ -24,6 +24,7 @@ import { rulesRow, requiredEquipment, vehicleKind } from './rows/rules.js';
 import { licenceRow, licenceCheck } from './rows/licence.js';
 import { sosRow } from './rows/sos.js';
 import { fuelRow } from './rows/fuel.js';
+import { bitesStops, bitesEval, bitesRow, bitesWorst, bitesAlert, bitesAttention, bitesMarks } from './rows/bites.js';
 import { computeTrack, vehicleRuleToTrack, parseLocalDate, formatLocalDate, NO_COUNTER_MODES, WINDOW_UNLIMITED } from '../visa-calc-core.js';
 
 // Публичное, вынесенное в модули, — по старому адресу (page.js и другие берут из plan.js).
@@ -456,6 +457,13 @@ export function buildPlan(payload, inputs, visa, env) {
     const tripEnd = addDays(days[days.length - 1].date, days[days.length - 1].stayN || 0);
     const backDate = x => addDays(tripEnd, nDrive - x.d + 1);
     const span = (a, b) => Math.round((b - a) / DAY) + 1;
+
+    // ---------- Насекомые на ночёвках (rows/bites.js) ----------
+    // Ночёвка обратной дороги — у предыдущей ночёвки «туда», номер дня — как у обратной ленты.
+    const backNights = round ? days.filter(x => x.d > 1).map(x => ({ day: days[x.d - 2], date: backDate(x), d: 2 * nDrive - x.d + 1 })) : [];
+    const bitesList = bitesStops(days, backNights, route, total);
+    const bites = bitesEval(bitesList, payload.bites, fmt);
+    const bitesShown = start ? bites : null;
 
     // ---------- Присутствие в странах ----------
     // У страны два заезда: туда (entry–exit) и обратно (back). В стране финиша они
@@ -1271,6 +1279,12 @@ export function buildPlan(payload, inputs, visa, env) {
         // 6¾. Обстановка сейчас: пожары у трассы, стихийные бедствия, уровень МИД.
         rows.push(hazardsRow(payload.hazards, r, new Set([...travelers, ...residences].filter(Boolean)), start, env.today || new Date(), fmt));
 
+        // 6⅞. Насекомые на ночёвках в стране — на даты поездки (Bug Season).
+        const bitesR = bitesRow(bites, r.cc, start, fmt);
+        if (bitesR) {
+            rows.push(bitesR);
+        }
+
         // 7. Погода
         // В карточке страны — её крупные города (до двух) и ночёвки в ней; промежуточные
         // города без ночёвки только в общей сетке «Погода по всему пути».
@@ -1630,6 +1644,12 @@ export function buildPlan(payload, inputs, visa, env) {
         alert = { s: 'warn', key: 'warning', title: fmt.t('alert_warning_title', { country: warned.name }), text: warned.warnings[0], cc: warned.cc };
     }
 
+    // Насекомые на ночёвке («невыносимо» или подтверждённое «много») — после запретов, виз и сроков.
+    const bitesTop = bitesWorst(bitesShown);
+    if ((!alert || alert.soft) && bitesTop) {
+        alert = bitesAlert(bitesTop, fmt);
+    }
+
     // ---------- Чек-лист ----------
     // Пункт — только там, где он нужен: людям — в стране не их паспорта, машине — не её номеров.
     // Поездка по своей стране с её номерами не требует загранпаспорта, международных прав,
@@ -1851,6 +1871,7 @@ export function buildPlan(payload, inputs, visa, env) {
     })));
     cards.forEach(c => c.rows.find(r => r.key === 'news').news.filter(n => n.severity === 'bad').slice(0, 1)
         .forEach(n => attention.push({ id: `n-${c.cc}`, s: n.severity, tag: 'news', c: [c.cc], t: n.title, url: n.url })));
+    attention.push(...bitesAttention(bitesShown, fmt));
     attention.push(...altitude);
     if (closedPost) {
         attention.push({ id: 'bilateral', s: 'bad', c: [closedPost.b.to], t: `${closedPost.b.name || closedPost.b.code}: ${closedPost.c.t}` });
@@ -1910,6 +1931,8 @@ export function buildPlan(payload, inputs, visa, env) {
             vg: back ? (vg?.again?.eur || 0) : (vg?.again ? vg.enough?.eur || 0 : b.vg),
         };
     });
+    const bitesMark = bitesMarks(bitesShown, fmt);
+    days.forEach((x) => { x.bites = bitesMark[`t${x.d}`] || null; });
     const lanes = [{ key: 'there', from: days[0].date, to: days[days.length - 1].date, segments, borders, ticks, tollBands, days, stops, peaks, budget: laneBudget(false) }];
     let turn = null;
     if (round) {
@@ -1938,6 +1961,7 @@ export function buildPlan(payload, inputs, visa, env) {
                     last: !night, stayN: 0, best: false, ele: (night ? night.ele : startCity?.ele) ?? null,
                     w: nightWeather(night ? night.point : startCity, x.from, date),
                     left: P(mirror(x.to)), width: P(x.km), nightLeft: P(mirror(x.from)),
+                    bites: night ? bitesMark[`b${nDrive + k + 1}`] || null : null,
                 };
             }),
             budget: laneBudget(true).reverse(),
@@ -2018,6 +2042,8 @@ export function buildPlan(payload, inputs, visa, env) {
         destWeather: payload.destWeather || null,
         needsPrior: !!schengen || plan.some(x => x.canPrior),
         alert, groups: shownGroups, budget, totals, terms,
+        // Точки ночёвок для /api/roadbook/bites — страница грузит их, когда набор меняется.
+        bitesPoints: [...new Set(bitesList.map(x => x.key))],
         end: round ? addDays(tripEnd, nDrive) : tripEnd,
     };
 }

@@ -1,7 +1,7 @@
 name: openvan-travel
 displayName: OpenVan Travel Data
 description: Free vanlife & RV travel data for AI agents — whole-trip roadbooks, fuel prices (170+ countries), toll roads, ferry crossings and timetables, holidays and peak traffic days, travel hazards and active fires, biting insects by place and month, power plugs, customs rules, VanSky weather scores and typical weather on any day, VanBasket food price index, currency rates, events, news stories, visa and vehicle-import rules, license plates of the world. 32 read-only tools and a trip planner. No auth. CC BY 4.0.
-version: 0.14.3
+version: 0.14.4
 license: MIT
 homepage: https://openvan.camp/ai
 repository:

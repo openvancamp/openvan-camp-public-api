@@ -12,7 +12,8 @@ function text(value: string, isError = false) {
   return { content: [{ type: "text" as const, text: value }], ...(isError ? { isError: true } : {}) };
 }
 
-const LEVEL = ["none", "tolerable", "many", "unbearable"];
+// Уровни — обычный сезон по прошлым годам, а не прогноз на этот год (решение владельца 29.11.2026): «бывает много / бывает невыносимо».
+const LEVEL = ["usually none", "tolerable", "can be many", "can be unbearable"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const STATUS: Record<string, string> = {
   studied: "confirmed by 2+ independent sources",
@@ -134,12 +135,12 @@ export async function getBitingInsects({ place, lat, lng, date, locale }: { plac
 
   return {
     ...text(
-      `Biting insects near ${where} in ${MONTHS[month - 1]} (${d.date}). Levels: 0 none, 1 tolerable, 2 many, 3 unbearable.\n` +
+      `Biting insects near ${where} in ${MONTHS[month - 1]} (${d.date}). Levels describe the usual season from past years, not a forecast for this year: 0 usually none, 1 tolerable, 2 can be many, 3 can be unbearable.\n` +
         (lines.length ? lines.join("\n") : "No group is confirmed at this place.") +
         (d.hidden.length
           ? `\n\n${d.hidden.length} more groups are not confirmed at this place (${d.hidden.map((h) => h.name).join(", ")}) — not confirmed is not the same as absent.`
           : "") +
-        `\n\n"Season not studied" and an empty list mean OpenVan.camp has no data, never that there are no insects. Weather-model estimates are approximate. Details: ${card.url}${ATTRIBUTION_FOOTER}`
+        `\n\n"Season not studied" and an empty list mean OpenVan.camp has no data, never that there are no insects. Intensity varies from year to year and nobody can predict it: say "usually" / "can be", never promise a calm or a bad month. Weather-model estimates are approximate. Details: ${card.url}${ATTRIBUTION_FOOTER}`
     ),
     structuredContent: card,
   };

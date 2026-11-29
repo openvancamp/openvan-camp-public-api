@@ -2,6 +2,14 @@
 
 ## 2026-11-29
 
+### Changed — MCP v0.14.4
+- `get_biting_insects`: levels are now worded as the usual season from past years, not a forecast for this year —
+  `0` usually none, `1` tolerable, `2` can be many, `3` can be unbearable. Intensity varies from year to year and nobody
+  can predict it, so the answer tells the model to say "usually" / "can be" and never promise a calm or a bad month.
+  The tool description, the connector instructions and the card (7 languages) say the same.
+  The API glossary `/api/bites/groups` → `definitions.level` and the new `definitions.usual_season` match it.
+- Roadbook engine synced with the site (biting insects at overnight stops; `plan_road_trip` does not load them yet).
+
 ### Changed — MCP v0.14.3
 - The `get_biting_insects` card links to the new Bug Season world map (`/{locale}/tools/bug-season`): month slider,
   filters by group and the season of any place on a click.
