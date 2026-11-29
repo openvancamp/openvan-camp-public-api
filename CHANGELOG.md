@@ -2,6 +2,13 @@
 
 ## 2026-11-29
 
+### Fixed — MCP v0.14.1
+- `get_biting_insects` no longer fails with "Cannot read properties of null" at places where a group's strength
+  varies by year without a usual peak (black flies in Finnish Lapland): the answer says "strength varies by year".
+- `plan_road_trip` and `get_route_visa_rules` accept `passports` as an array (`["DE"]`) as well as `"DE,RU"`.
+- `region` names such as `western_europe` or `southern_europe` read as `europe` in `find_cheapest_fuel`,
+  `rank_food_prices` and `list_best_weather_countries`.
+
 ### Added — Bug Season API, MCP v0.14.0, SDK JS 1.6.0 / Python 0.5.0, plugin 1.0.7
 - Bug Season in the public API (`/api/bites/*`, OpenAPI 1.11.0): which biting, stinging and burning insects (and
   ticks and scorpions) to expect at a place in a given month — 18 groups for every country and its regions, level
