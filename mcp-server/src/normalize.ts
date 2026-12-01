@@ -83,7 +83,8 @@ export function normalizeCountryArgs(tool: string, args: Record<string, unknown>
 const ARG_ALIASES: Record<string, Record<string, string>> = {
   compare_fuel_prices: { countries: "country_codes", fuel: "fuel_type" },
   find_cheapest_fuel: { fuel: "fuel_type" },
-  get_currency_rate: { from_currency: "from", to_currency: "to" },
+  // 30.11: {"base":"NZD","target":"AUD"} (python-агент).
+  get_currency_rate: { from_currency: "from", to_currency: "to", base: "from", target: "to" },
   plan_road_trip: { places: "waypoints" },
   // 25–26.11: {"country":"JP"} / {"country":"CY"} в справке по стране, query в новостях.
   search_stories: { query: "search", q: "search" },
@@ -161,8 +162,11 @@ export function normalizeArgAliases(tool: string, args: Record<string, unknown>)
   }
   if (REGION_TOOLS.has(tool) && typeof args.region === "string") {
     // «western_europe», «southern_europe» и т. п. (python-агент, 29.11) — во всех трёх инструментах есть europe.
+    // 30.11: «balkans», «australia» — части регионов и страны-континенты.
     const v = slug(args.region);
-    args.region = /^(western|eastern|northern|southern|central)_europe$|^eu$/.test(v) ? "europe" : v;
+    args.region = /^(western|eastern|northern|southern|central)_europe$|^(eu|balkans|scandinavia|nordics|baltics|iberia)$/.test(v) ? "europe"
+      : /^(australia|new_zealand|australasia)$/.test(v) ? "oceania"
+      : v;
   }
   if (tool === "get_currency_rate" && typeof args.amount === "string" && /^\s*\d+([.,]\d+)?\s*$/.test(args.amount)) {
     args.amount = Number(args.amount.trim().replace(",", "."));

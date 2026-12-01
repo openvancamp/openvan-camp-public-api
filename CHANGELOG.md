@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30
+
+### Fixed — MCP v0.14.5
+- The hosted server (`mcp.openvan.camp`) accepts `base` / `target` for `from` / `to` in `get_currency_rate`, and
+  more region names in `find_cheapest_fuel`, `rank_food_prices` and `list_best_weather_countries`: `balkans`,
+  `scandinavia`, `nordics`, `baltics`, `iberia` mean `europe`; `australia`, `new_zealand`, `australasia` mean
+  `oceania`. Before, such calls failed with an input validation error.
+
 ## 2026-11-29
 
 ### Changed — MCP v0.14.4
