@@ -442,6 +442,23 @@ export const findCheapestFuelInput = {
     .describe("cheapest first (default) or most_expensive first — «where is fuel the most expensive»."),
 };
 
+/**
+ * Регионы API топлива мельче наших (middle_east, east_asia, latam, caribbean, cis…): без сопоставления
+ * asia и south_america всегда отвечали «нет данных» (журнал MCP, 01.12.2026). Из cis в Азию — все, кроме RU и BY.
+ */
+const FUEL_REGIONS: Record<string, string[]> = {
+  asia: ["asia", "middle_east", "east_asia", "south_asia", "southeast_asia", "central_asia"],
+  south_america: ["south_america", "latam"],
+  north_america: ["north_america", "central_america", "caribbean"],
+};
+const ASIAN_CIS = new Set(["AM", "AZ", "GE", "KG", "KZ", "TJ", "UZ"]);
+
+function inFuelRegion(region: string, c: z.infer<typeof FuelCountrySchema>): boolean {
+  if (region === "world") return true;
+  if (region === "asia" && c.region === "cis" && ASIAN_CIS.has(c.country_code)) return true;
+  return (FUEL_REGIONS[region] ?? [region]).includes(c.region ?? "");
+}
+
 export async function findCheapestFuel({
   region,
   fuel_type,
@@ -457,7 +474,7 @@ export async function findCheapestFuel({
   const { fuel, rates, ratesUpdatedAt } = await fetchFuelAndRates();
 
   const rows = Object.values(fuel.data)
-    .filter((c) => region === "world" || c.region === region)
+    .filter((c) => inFuelRegion(region, c))
     .map((c) => {
       const priceLocal = c.prices?.[fuel_type];
       const cur = currencyOf(c, fuel_type);

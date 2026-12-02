@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiGet } from "../client.js";
 import { countryRef } from "../countries.js";
 import { SITE } from "../ui/bridge.js";
+import { inRegion, type Region } from "./vansky.js";
 
 const SOURCE = "OpenVan.camp (CC BY 4.0), based on ICP 2021 and IMF CPI";
 
@@ -132,7 +133,8 @@ export async function rankFoodPrices({ region = "world", order = "cheapest", lim
   // API отдаёт страны объектом с ключами-кодами (иногда списком) — принимаем оба вида.
   const all = Array.isArray(raw.data) ? raw.data : Object.values(raw.data ?? {});
   const rows = all
-    .filter((c) => typeof c.vanbasket_index === "number" && (region === "world" || c.region === region))
+    // Регионы API: americas без деления на север и юг, middle_east отдельно — сопоставляем как в погоде.
+    .filter((c) => typeof c.vanbasket_index === "number" && inRegion(region as Region, c.region, (c.country_code ?? "").toUpperCase()))
     .sort((a, b) => (pricey ? b.vanbasket_index! - a.vanbasket_index! : a.vanbasket_index! - b.vanbasket_index!))
     .slice(0, limit);
   if (rows.length === 0) {
