@@ -197,7 +197,7 @@ export async function getVanSkyWeather({ country_code, locale }: { country_code:
 const SOUTH_AMERICA = new Set(["AR", "BO", "BR", "CL", "CO", "EC", "GY", "PE", "PY", "SR", "UY", "VE", "GF", "FK"]);
 
 const REGIONS = ["world", "europe", "asia", "middle_east", "cis", "africa", "north_america", "south_america", "oceania"] as const;
-type Region = (typeof REGIONS)[number];
+export type Region = (typeof REGIONS)[number];
 
 export const listVanSkyTopInput = {
   limit: z.preprocess((v) => (typeof v === "number" ? Math.min(Math.max(Math.round(v), 1), 20) : v), z.number().int().min(1).max(20)).default(10).describe("How many top-scoring countries to return."),
@@ -233,7 +233,7 @@ const RankingSchema = z.object({
   ),
 });
 
-function inRegion(region: Region, apiRegion: string | null | undefined, code: string): boolean {
+export function inRegion(region: Region, apiRegion: string | null | undefined, code: string): boolean {
   if (region === "world") return true;
   if (region === "north_america") return apiRegion === "americas" && !SOUTH_AMERICA.has(code);
   if (region === "south_america") return apiRegion === "americas" && SOUTH_AMERICA.has(code);

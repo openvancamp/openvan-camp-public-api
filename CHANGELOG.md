@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-02
+
+### Fixed — MCP v0.14.6
+- `find_cheapest_fuel`: `asia` and `south_america` always answered "no data", because the fuel API splits them
+  into smaller regions (`middle_east`, `east_asia`, `south_asia`, `southeast_asia`, `central_asia`, `latam`).
+  Now `asia` covers all of them plus Armenia, Azerbaijan, Georgia, Kazakhstan, Kyrgyzstan, Tajikistan and
+  Uzbekistan; `south_america` covers South America; `north_america` adds Central America and the Caribbean.
+- `rank_food_prices`: `north_america` and `south_america` always answered "no data" (the food API has one
+  `americas` region); `asia` now includes the Middle East, as in `list_best_weather_countries`.
+- The hosted server accepts `base_currency` / `target_currency` in `get_currency_rate`, and `worldwide`,
+  `global`, `all`, `any` for the `world` region.
+
 ## 2026-11-30
 
 ### Fixed — MCP v0.14.5
