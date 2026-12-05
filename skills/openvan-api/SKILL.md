@@ -96,6 +96,5 @@ per page view; on a server, cache and serve your own copy.
 ## Other ways in
 
 - MCP server for AI agents: `https://mcp.openvan.camp/mcp` (see the `openvan-travel` skill).
-- Daily CSV/JSON snapshots with history: <https://github.com/openvancamp/openvan-travel-data>.
 - Questions and data corrections: issues at <https://github.com/openvancamp/openvan-camp-public-api>
   or hello@openvan.camp.

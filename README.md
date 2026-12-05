@@ -22,8 +22,6 @@ Free, no-auth API for vanlife data: fuel prices, route fuel cost, toll roads, ho
 
 **Python SDK:** [`openvan`](./python-sdk) — `pip install openvan`. No dependencies, Python 3.9+, works with pandas. [Python docs →](./python-sdk/README.md)
 
-**Daily CSV snapshots:** [`openvancamp/openvan-travel-data`](https://github.com/openvancamp/openvan-travel-data) — fuel prices, exchange rates, food cost index and weather scores as CSV/JSON, one commit a day, with history.
-
 **MCP Server (for AI agents):** [`mcp-server/`](./mcp-server) — 32 read-only tools and a trip planner with interactive cards in Claude and ChatGPT (`plan_road_trip` saves a whole-trip roadbook), hosted at `https://mcp.openvan.camp/mcp`, or locally `npx -y @openvancamp/mcp-server` for Claude Desktop / Cursor / Windsurf. [Install docs →](./mcp-server/README.md) · [AI agents guide →](https://openvan.camp/ai?utm_source=github&utm_medium=referral&utm_campaign=public-api-repo)
 
 **Gemini CLI extension:** install this repository with `gemini extensions install https://github.com/openvancamp/openvan-camp-public-api`. The root [`gemini-extension.json`](./gemini-extension.json) connects Gemini CLI directly to the hosted OpenVan.camp MCP server; no API key is required.
@@ -659,7 +657,6 @@ npm: [`@openvancamp/sdk`](https://www.npmjs.com/package/@openvancamp/sdk) · [Fu
 - **Postman collection:** https://openvan.camp/docs.postman
 - **JavaScript SDK:** https://www.npmjs.com/package/@openvancamp/sdk
 - **Python SDK:** [`python-sdk/`](./python-sdk) — `pip install openvan`
-- **Daily CSV snapshots with history:** [openvancamp/openvan-travel-data](https://github.com/openvancamp/openvan-travel-data)
 - **Claude, ChatGPT and Telegram:** [openvan.camp/en/assistant](https://openvan.camp/en/assistant?utm_source=github&utm_medium=referral&utm_campaign=public-api-repo)
 - **Developer page:** [openvan.camp/en/developers](https://openvan.camp/en/developers?utm_source=github&utm_medium=referral&utm_campaign=public-api-repo)
 - **For AI agents (MCP, llms.txt):** [openvan.camp/ai](https://openvan.camp/ai?utm_source=github&utm_medium=referral&utm_campaign=public-api-repo)

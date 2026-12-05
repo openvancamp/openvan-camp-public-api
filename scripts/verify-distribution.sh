@@ -82,12 +82,5 @@ ov = OpenVan(source="verify-distribution")
 print(",".join([ov.weather.score("FR")["code"], str(len(ov.weather.top(3))), ov.fuel.country("DE")["country_code"]]))' 2>&1 | tail -1)
 check "pip install openvan, same calls" "$py" "FR,3,DE"
 
-echo "== Daily data repository"
-updated=$(curl -sf "https://raw.githubusercontent.com/openvancamp/openvan-travel-data/main/data/updated.txt" | tr -d '\n')
-age=$(( ( $(date -u +%s) - $(date -u -d "${updated:-1970-01-01}" +%s) ) / 86400 ))
-if [ "$age" -le 2 ]; then pass "openvan-travel-data updated $updated ($age d ago)"; else fail "openvan-travel-data last updated ${updated:-never} ($age d ago)"; fi
-rows=$(curl -sf "https://raw.githubusercontent.com/openvancamp/openvan-travel-data/main/data/fuel-prices.csv" | wc -l)
-if [ "$rows" -gt 500 ]; then pass "fuel-prices.csv rows: $rows"; else fail "fuel-prices.csv rows: $rows"; fi
-
 echo "== $FAILS failure(s)"
 exit "$FAILS"
