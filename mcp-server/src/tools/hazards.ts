@@ -75,7 +75,7 @@ export const getActiveFiresInput = {
 type FiresResponse = {
   bbox: number[];
   count: number;
-  fires: Array<{ lat: number; lng: number; frp: number; seen_at: string; confidence: string }>;
+  fires: Array<{ lat: number; lng: number; frp: number; seen_at: string; confidence: string; repeat?: boolean }>;
 };
 
 export async function getActiveFires({ bbox }: { bbox: string }) {
@@ -90,25 +90,28 @@ export async function getActiveFires({ bbox }: { bbox: string }) {
     throw e;
   }
 
-  // Тысячи точек агенту не нужны: самые мощные очаги + общая картина.
-  const top = [...data.fires].sort((a, b) => b.frp - a.frp).slice(0, 25);
+  // Тысячи точек агенту не нужны: сначала вероятные пожары (repeat — огонь на месте виден повторно),
+  // потом самые мощные разовые точки.
+  const top = [...data.fires].sort((a, b) => Number(!!b.repeat) - Number(!!a.repeat) || b.frp - a.frp).slice(0, 25);
   const big = data.fires.filter((f) => f.frp >= 10).length;
-  const lines = top.map((f) => `- ${f.lat.toFixed(4)},${f.lng.toFixed(4)} — ${f.frp} MW, seen ${f.seen_at}`);
+  const likely = data.fires.filter((f) => f.repeat).length;
+  const lines = top.map((f) => `- ${f.lat.toFixed(4)},${f.lng.toFixed(4)} — ${f.frp} MW, seen ${f.seen_at}${f.repeat ? ", likely wildfire (seen again)" : ", one-off"}`);
 
   const [w, s, e, n] = data.bbox;
   const card = {
     mode: "fires",
     count: data.count,
     strong: big,
-    top: top.slice(0, 8).map((f) => ({ lat: f.lat, lng: f.lng, frp: f.frp, seen_at: f.seen_at })),
+    likely,
+    top: top.slice(0, 8).map((f) => ({ lat: f.lat, lng: f.lng, frp: f.frp, seen_at: f.seen_at, repeat: !!f.repeat })),
     center: [Math.round(((w + e) / 2) * 1000) / 1000, Math.round(((s + n) / 2) * 1000) / 1000],
     source: "NASA FIRMS via OpenVan.camp (CC BY 4.0)",
   };
   return {
     ...text(
-    `Active fires (NASA FIRMS VIIRS, last 48 h) in bbox ${data.bbox.join(",")}: ${data.count} detections, ${big} with power ≥ 10 MW.\n` +
-      (lines.length ? `Strongest:\n${lines.join("\n")}` : "No fire detections in this box.") +
-      `\n\nfrp = fire radiative power: single-digit MW is usually a small fire or a gas flare, tens and hundreds — a real wildfire. Satellite detections, not confirmed fires.${ATTRIBUTION_FOOTER}`
+    `Active fires (NASA FIRMS VIIRS, last 48 h) in bbox ${data.bbox.join(",")}: ${data.count} detections, ${likely} likely wildfires (seen again at the same spot), ${big} with power ≥ 10 MW.\n` +
+      (lines.length ? `Likely wildfires first, then the strongest one-off detections:\n${lines.join("\n")}` : "No fire detections in this box.") +
+      `\n\nFactories, refineries and gas flares are already excluded. A likely wildfire is fire seen at the same spot (~2 km) again in a pass at least 6 hours apart, both times at 3 MW or more. A one-off detection is usually field or slash burning — do not call it a wildfire. frp = fire radiative power in MW. Satellite detections, not confirmed fires.${ATTRIBUTION_FOOTER}`
     ),
     structuredContent: card,
   };

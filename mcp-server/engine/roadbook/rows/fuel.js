@@ -12,13 +12,14 @@ const FILL_TIP_PCT = 8;
  * на темп цен к дню проезда, совет «залить полный бак до границы».
  */
 export function fuelRow(ctx) {
-    const { ranges, i, r, priceEur, cons, roundK, payload, fuelKey, env, p, round, backInfo, fmt } = ctx;
+    const { ranges, i, r, priceEur, localPrice, cons, roundK, payload, fuelKey, env, p, round, backInfo, fmt } = ctx;
     const next = ranges[i + 1];
-    const price = priceEur(r.cc);
-    const nextPrice = next ? priceEur(next.cc) : null;
+    const price = priceEur(r.cc, r);
+    const nextPrice = next ? priceEur(next.cc, next) : null;
     const diff = price && nextPrice ? Math.round((nextPrice / price - 1) * 100) : 0;
     const liters = cons ? segmentLiters(r.km * roundK, cons) : null;
     const fuel = payload.countries[r.cc]?.fuel;
+    const statesLines = stateLines(r, fuel, fuelKey, fmt);
     // Цена «сегодня», а едут позже: каждая дорога считается с поправкой на темп цен к её дню.
     const litersOne = cons ? segmentLiters(r.km, cons) : null;
     const trend = fuel?.trend?.[fuelKey] || null;
@@ -52,12 +53,13 @@ export function fuelRow(ctx) {
     return {
         key: 'fuel',
         s: !fuelKey || price === null ? 'none' : tip ? tip.s : 'ok',
-        local: fuelKey ? fuel?.prices?.[fuelKey] ?? null : null, localCurrency: (fuelKey && fuel?.currencies?.[fuelKey]) || fuel?.currency || null, price,
+        local: fuelKey ? localPrice(r.cc, r) ?? null : null, localCurrency: (fuelKey && fuel?.currencies?.[fuelKey]) || fuel?.currency || null, price,
         lines: !fuelKey ? [fmt.t('fuel_pick_type')]
             : price === null ? [fmt.t('fuel_no_price')]
                 : liters === null ? [fmt.t('fuel_pick_cons')]
                     : [
                         fmt.t('fuel_need', { liters: Math.round(liters), km: r.km * roundK }),
+                        ...statesLines,
                         ...(trendLine ? [trendLine] : []),
                         // Страна в «приблизительных ценах» — та же оговорка, что на странице цен топлива.
                         ...(fuel?.approx ? [fmt.t('fuel_approx')] : []),
@@ -72,4 +74,30 @@ export function fuelRow(ctx) {
         // Цены топлива страны — кнопка «все цены»; ссылка из пакета (RoadbookPayload::countryLinks)
         url: fuel ? payload.countryLinks?.[r.cc]?.fuel || null : null,
     };;
+}
+
+/**
+ * Строки про штаты (США): по каким штатам посчитана цена и где на пути заправляться дешевле.
+ * Штаты без цены выбранного топлива в список не попадают — их километры шли по средней по стране.
+ */
+function stateLines(r, fuel, fuelKey, fmt) {
+    if (!fuelKey || !fuel?.states || !r.states?.length) {
+        return [];
+    }
+    const priced = r.states.filter(st => fuel.states[st.code]?.prices?.[fuelKey] != null);
+    const names = [...new Set(priced.map(st => st.name || fuel.states[st.code]?.name || st.code))];
+    if (!names.length) {
+        return [];
+    }
+    const lines = [fmt.t('fuel_by_states', { states: names.join(', ') })];
+    let km = 0;
+    let sum = 0;
+    priced.forEach((st) => { km += st.km; sum += st.km * fuel.states[st.code].prices[fuelKey]; });
+    const cheap = priced.reduce((a, b) => (fuel.states[b.code].prices[fuelKey] < fuel.states[a.code].prices[fuelKey] ? b : a));
+    const pct = km > 0 ? Math.round((1 - fuel.states[cheap.code].prices[fuelKey] / (sum / km)) * 100) : 0;
+    if (names.length > 1 && pct >= 3) {
+        lines.push(fmt.t('fuel_cheapest_state', { state: cheap.name || fuel.states[cheap.code].name, pct }));
+    }
+
+    return lines;
 }

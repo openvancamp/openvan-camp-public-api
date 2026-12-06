@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-06
+
+### Fixed — MCP v0.14.7
+- The hosted server (`mcp.openvan.camp`) accepts more argument names that agents guess (MCP log 29.11–04.12);
+  before, such calls failed with an input validation error.
+  - `get_currency_rate`: `currency`, `source_currency`, `quote`, `quote_currency` are accepted next to `base` /
+    `target` / `base_currency` / `target_currency`; `to` is optional (USD, or EUR when converting from USD).
+  - `compare_fuel_prices`: `country` and `country_code` mean `country_codes`; a single country works.
+- `find_cheapest_fuel`: European sub-regions `western_europe`, `northern_europe`, `southern_europe`,
+  `eastern_europe`, `central_europe`, `balkans`, `scandinavia` return only their countries, not the whole of
+  Europe (`nordics` on the hosted server means `scandinavia`).
+- `diesel_regular` is removed from the fuel types: no country has it, so it always answered "no data". The hosted
+  server reads it as `diesel`, and `autogas` / `gpl` as `lpg`.
+- `get_fuel_prices` takes `region` and `currency`: one region of a country with regional prices (US states, Russian
+  regions) by name, code or city, prices in local and the user's currency; the answer for one country is compact.
+- Road trips: fuel in the USA is priced by state along the route; parking "nearby on the way" stays within half a
+  day's drive of the night stop.
+- `get_active_fires`: the `repeat` field marks repeated hotspots; trip warnings name only likely fires.
+
 ## 2026-12-02
 
 ### Fixed — MCP v0.14.6

@@ -229,6 +229,9 @@ export function powerRow(el, cc, home, fmt) {
  * Пороги пожаров подобраны по выборке 44 маршрутов (02.10.2026): у дорог десятки скоплений
  * в 1–6 МВт на 3–5 точках — сжигание стерни, а настоящий пожар — десятки и сотни МВт или
  * сотни точек. Заметный — столько точек или такая мощность (МВт); тревога — только крупный у дороги.
+ * Предупреждаем только о повторном очаге (сервер ставит repeat: огонь на том же месте виден
+ * не один пролёт) — разовая вспышка, даже сильная, это сжигание стерни или порубочных остатков
+ * (04.12.2026: из 241 «аномалии» на 608 маршрутах повторных 29). Заводы и факелы сервер не отдаёт вовсе.
  */
 export const FIRE_SIGNIFICANT_COUNT = 8;
 
@@ -279,7 +282,7 @@ export function hazardsRow(hz, r, own, start, today, fmt) {
     });
 
     const fires = (hz.fires || []).filter(inLeg);
-    const big = fires.filter(f => f.count >= FIRE_SIGNIFICANT_COUNT || f.frp >= FIRE_SIGNIFICANT_FRP);
+    const big = fires.filter(f => f.repeat && (f.count >= FIRE_SIGNIFICANT_COUNT || f.frp >= FIRE_SIGNIFICANT_FRP));
     big.forEach((f) => {
         items.push({
             kind: 'fire', s: f.off_km <= FIRE_AT_ROAD_KM && (f.frp >= FIRE_MAJOR_FRP || f.count >= FIRE_MAJOR_COUNT) ? 'bad' : 'warn',

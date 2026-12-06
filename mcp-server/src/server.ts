@@ -339,7 +339,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Get Fuel Prices",
       description:
-        "Current retail fuel prices for all API-supported countries. Covers gasoline, diesel, LPG, CNG, E85, kerosene and grade variants. Pass country_code to get one country in detail; omit it for a summary list. Use it for the price of petrol, diesel, LPG/autogas/propane or CNG in one country; without a country it gives an overview.",
+        "Current retail fuel prices for all API-supported countries. Covers gasoline, diesel, LPG, CNG, E85, kerosene and grade variants. Pass country_code to get one country in detail; omit it for a summary list. Use it for the price of petrol, diesel, LPG/autogas/propane or CNG in one country; without a country it gives an overview. For countries with regional prices (US states, Russian regions) pass region — a region or state name in any language, its code or a city in it (\"Volgograd\", \"California\", \"Los Angeles\") — to get that region's prices, change over a week, price date, sources and the region page; currency adds the user's currency next to the local one.",
       inputSchema: { ...getFuelPricesInput, locale: CARD_LOCALE },
       annotations: readOnlyAnnotations("Get Fuel Prices"),
       _meta: toolUiMeta(WIDGETS.fuel, "Checking fuel prices…", "Fuel prices ready"),
@@ -609,7 +609,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Active Fires In An Area",
       description:
-        "NASA FIRMS VIIRS satellite fire detections of the last 48 hours in a bounding box up to 10°×10°, strongest first, with fire radiative power in MW. Use it for wildfires right now near a place or in a country: bbox is west,south,east,north in degrees — longitude first (Portugal ≈ -9.6,36.9,-6.1,42.2).",
+        "NASA FIRMS VIIRS satellite fire detections of the last 48 hours in a bounding box up to 10°×10°: likely wildfires (fire seen again at the same spot) first, then the strongest one-off detections, with fire radiative power in MW. Factories and gas flares are excluded. Use it for wildfires right now near a place or in a country: bbox is west,south,east,north in degrees — longitude first (Portugal ≈ -9.6,36.9,-6.1,42.2).",
       inputSchema: { ...getActiveFiresInput, locale: CARD_LOCALE },
       annotations: readOnlyAnnotations("Active Fires In An Area"),
       _meta: toolUiMeta(WIDGETS.country, "Checking active fires…", "Fires ready"),

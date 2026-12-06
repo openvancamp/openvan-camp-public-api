@@ -81,11 +81,13 @@ export function normalizeCountryArgs(tool: string, args: Record<string, unknown>
  * «Europe», «Exhibition» — и не получал ответа. 25.11: places вместо waypoints, amount строкой «100». Каноническое имя, если пришло, главнее синонима.
  */
 const ARG_ALIASES: Record<string, Record<string, string>> = {
-  compare_fuel_prices: { countries: "country_codes", fuel: "fuel_type" },
+  compare_fuel_prices: { countries: "country_codes", country: "country_codes", country_code: "country_codes", fuel: "fuel_type" },
   find_cheapest_fuel: { fuel: "fuel_type" },
   // 30.11: {"base":"NZD","target":"AUD"}; 02.12: base_currency/target_currency (python-агент).
   get_currency_rate: {
     from_currency: "from", to_currency: "to", base: "from", target: "to", base_currency: "from", target_currency: "to",
+    // 02.12: {"currency":"EUR"} — одна валюта; to подставит сам инструмент.
+    currency: "from", source_currency: "from", quote: "to", quote_currency: "to",
   },
   plan_road_trip: { places: "waypoints" },
   // 25–26.11: {"country":"JP"} / {"country":"CY"} в справке по стране, query в новостях.
@@ -107,6 +109,8 @@ const STORY_CATEGORY_ALIASES: Record<string, string> = {
 const STORY_CATEGORIES = new Set(["law", "ban", "opening", "closing", "incident", "industry", "lifestyle", "builds", "festival", "expo", "review", "other"]);
 const FUEL_ALIASES: Record<string, string> = {
   petrol: "gasoline", gas: "gasoline", benzin: "gasoline", benzine: "gasoline", unleaded: "gasoline",
+  // diesel_regular в данных нет ни у одной страны (04.12: compare_fuel_prices по 8 странам → «нет данных»).
+  diesel_regular: "diesel", regular_diesel: "diesel", autogas: "lpg", gpl: "lpg",
 };
 const FUEL_TOOLS = new Set(["compare_fuel_prices", "find_cheapest_fuel"]);
 const REGION_TOOLS = new Set(["find_cheapest_fuel", "rank_food_prices", "list_best_weather_countries"]);
@@ -165,8 +169,11 @@ export function normalizeArgAliases(tool: string, args: Record<string, unknown>)
   if (REGION_TOOLS.has(tool) && typeof args.region === "string") {
     // «western_europe», «southern_europe» и т. п. (python-агент, 29.11) — во всех трёх инструментах есть europe.
     // 30.11: «balkans», «australia» — части регионов и страны-континенты. 01.12: «worldwide».
+    // find_cheapest_fuel знает подрегионы Европы списком стран — их не сводим к europe.
     const v = slug(args.region);
-    args.region = /^(western|eastern|northern|southern|central)_europe$|^(eu|balkans|scandinavia|nordics|baltics|iberia)$/.test(v) ? "europe"
+    const sub = tool === "find_cheapest_fuel" && /^(western|eastern|northern|southern|central)_europe$|^(balkans|scandinavia|nordics|western_balkans)$/.test(v);
+    args.region = sub ? (v === "nordics" ? "scandinavia" : v === "western_balkans" ? "balkans" : v)
+      : /^(western|eastern|northern|southern|central)_europe$|^(eu|balkans|scandinavia|nordics|baltics|iberia)$/.test(v) ? "europe"
       : /^(australia|new_zealand|australasia)$/.test(v) ? "oceania"
       : /^(worldwide|global|all|any)$/.test(v) ? "world"
       : v;

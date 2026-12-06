@@ -3,10 +3,22 @@ import { apiGet } from "../client.js";
 import { countryRef } from "../countries.js";
 import { SITE } from "../ui/bridge.js";
 
+const ConvertedSchema = z
+  .object({
+    currency: z.string(),
+    unit: z.string(),
+    prices: z.record(z.string(), z.number().nullable()),
+    prices_per_liter: z.record(z.string(), z.number().nullable()).optional(),
+  })
+  .nullable()
+  .optional();
+
 const FuelCountrySchema = z.object({
   country_code: z.string(),
   country_name: z.string(),
   region: z.string().nullable().optional(),
+  country_name_localized: z.string().optional(),
+  converted: ConvertedSchema,
   currency: z.string(),
   // Валюта каждого грейда: страновая currency — валюта первой строки, а в Венесуэле
   // дизель в USD, бензин в VES. Без этой карты 428 VES считались как 428 USD.
@@ -20,7 +32,73 @@ const FuelCountrySchema = z.object({
     .optional(),
   fetched_at: z.string().nullable().optional(),
   sources: z.array(z.string()).optional(),
+  dual_pricing: z.lazy(() => DualPricingSchema),
+  // Цены по регионам (ISO 3166-2, напр. US-CA, RU-VGG) — только у стран, где они опубликованы.
+  // Одна форма для всех стран: штаты США и субъекты РФ отдаются одинаково.
+  subdivisions: z
+    .array(
+      z.object({
+        code: z.string(),
+        name: z.string(),
+        slug: z.string().nullable().optional(),
+        // Название на 7 языках и на языке запроса (locale).
+        names: z.record(z.string(), z.string()).or(z.array(z.string())).optional(),
+        name_localized: z.string().optional(),
+        // Страница региона на openvan.camp.
+        url: z.string().nullable().optional(),
+        prices: z.record(z.string(), z.number()),
+        // Изменение за неделю, %; null — неизвестно.
+        changes: z.record(z.string(), z.number().nullable()).optional(),
+        // Совпадение с region/city из запроса: оценка 0–100 и город, по которому найден регион.
+        match: z.object({ score: z.number(), city: z.string().nullable() }).optional(),
+        // Цены в валюте пользователя (currency запроса), посчитанные сайтом.
+        converted: ConvertedSchema,
+        currency: z.string(),
+        unit: z.string(),
+        sources: z.array(z.string()).optional(),
+        fetched_at: z.string().nullable().optional(),
+        // Дата самой цены у источника (AAA «Price as of», неделя EIA), YYYY-MM-DD.
+        price_date: z.string().nullable().optional(),
+        // Метро-области внутри штата (AAA), второй уровень.
+        metros: z
+          .array(
+            z.object({
+              code: z.string(),
+              name: z.string(),
+              // Имя из единой базы мест сайта на 7 языках (en/ru/de/fr/es/pt/tr) и исходное имя AAA.
+              names: z.record(z.string(), z.string()).optional(),
+              source_name: z.string().optional(),
+              prices: z.record(z.string(), z.number()),
+              price_date: z.string().nullable().optional(),
+              converted: ConvertedSchema,
+            })
+          )
+          .optional(),
+      })
+    )
+    .optional(),
 });
+
+// Цены для местных и для туристов (DualFuelPricing на сайте): основные prices — цена туриста,
+// здесь — внутренние тарифы и квоты с правилом доступа (тексты en/ru/…).
+const LocalizedText = z.record(z.string(), z.string()).nullable().optional();
+const DualPricingSchema = z
+  .object({
+    default: z.string().optional(),
+    tourist_rule: LocalizedText,
+    local_prices: z.array(
+      z.object({
+        fuel_type: z.string(),
+        price: z.number(),
+        currency: z.string(),
+        unit: z.string().optional(),
+        price_eur: z.number().nullable().optional(),
+        rule: LocalizedText,
+      })
+    ),
+    sources: z.array(z.string()).optional(),
+  })
+  .optional();
 
 const FuelResponseSchema = z.object({
   success: z.boolean().optional(),
@@ -50,7 +128,6 @@ const FUEL_TYPES = [
   "gasoline",
   "gasoline_premium",
   "gasoline_super",
-  "diesel_regular",
   "diesel",
   "diesel_premium",
   "lpg",
@@ -67,7 +144,6 @@ const FUEL_TYPE_LABELS: Record<FuelType, string> = {
   gasoline: "Gasoline",
   gasoline_premium: "Gasoline premium",
   gasoline_super: "Gasoline super",
-  diesel_regular: "Diesel regular",
   diesel: "Diesel",
   diesel_premium: "Diesel premium",
   lpg: "LPG",
@@ -160,9 +236,12 @@ function ratesFor(currencies: string[], rates: Record<string, number>): Record<s
 
 const finite = (v: number): number | null => (Number.isFinite(v) ? Math.round(v * 10000) / 10000 : null);
 
-async function fuelPageUrl(code?: string): Promise<string> {
+const SITE_LOCALES = ["en", "ru", "de", "fr", "es", "pt", "tr"];
+
+async function fuelPageUrl(code?: string, locale?: string): Promise<string> {
+  const lang = locale && SITE_LOCALES.includes(locale.toLowerCase()) ? locale.toLowerCase() : "en";
   const ref = code ? await countryRef(code) : null;
-  return ref ? `${SITE}/en/tools/fuel-prices/${ref.slug}` : `${SITE}/en/tools/fuel-prices`;
+  return ref ? `${SITE}/${lang}/tools/fuel-prices/${ref.slug}` : `${SITE}/${lang}/tools/fuel-prices`;
 }
 
 // ------------------------------------------------------------------
@@ -175,24 +254,53 @@ export const getFuelPricesInput = {
     .length(2)
     .optional()
     .describe("ISO 3166-1 alpha-2 country code, e.g. DE. If omitted, returns all countries."),
+  region: z
+    .string()
+    .min(2)
+    .max(80)
+    .optional()
+    .describe(
+      "A region, state or city inside a country that has regional prices (US states, Russian regions): its name in any language, a code (CA, US-CA, VGG) or a city in it (Volgograd, Los Angeles). Typos and Latin/Cyrillic spelling are fine. Returns only that region: prices, change over a week, price date, sources and the region page link."
+    ),
+  currency: z
+    .string()
+    .length(3)
+    .optional()
+    .describe("ISO 4217 code of the user's currency (EUR, USD, RUB…): regional prices are also shown in it, next to the local currency."),
 };
 
 export async function getFuelPrices({
   country_code,
+  region,
+  currency,
+  locale,
 }: {
   country_code?: string;
+  region?: string;
+  currency?: string;
+  locale?: string;
 }) {
-  const { fuel, rates } = await fetchFuelAndRates();
+  if (region) return getRegionFuelPrices({ country_code, region, currency, locale });
 
   if (country_code) {
     const upper = country_code.toUpperCase();
-    const entry = fuel.data[upper];
+    // Одна страна, компактно: регионы с одним названием на языке запроса, без цен городов
+    // (их — по region); currency — пересчёт на сайте (converted). Ответ < 30k символов.
+    let one: z.infer<typeof FuelResponseSchema> | null = null;
+    try {
+      one = FuelResponseSchema.parse(await apiGet("/api/fuel/prices", { country: upper, locale: locale ?? "en", currency: currency?.toUpperCase(), compact: 1 }));
+    } catch {
+      one = null;
+    }
+    const ratesRaw = RatesResponseSchema.safeParse(await apiGet("/api/currency/rates"));
+    const rates = ratesRaw.success ? ratesRaw.data.rates : {};
+    const entry = one?.data[upper];
     if (!entry) {
       return {
         content: [
           {
             type: "text" as const,
-            text: `No fuel price data for country code "${upper}". Try one of: ${Object.keys(fuel.data).slice(0, 10).join(", ")}...`,
+            text: `No fuel price data for country code "${upper}" (or unknown currency "${currency ?? ""}"). Use an ISO 3166-1 alpha-2 code, e.g. DE, US, RU.`,
           },
         ],
         isError: true,
@@ -213,18 +321,23 @@ export async function getFuelPrices({
       ],
       structuredContent: {
         mode: "country",
-        country: { code: entry.country_code, name: entry.country_name },
+        country: { code: entry.country_code, name: entry.country_name_localized ?? entry.country_name },
         local_currency: entry.currency,
         grades,
         rates: ratesFor(grades.map((g) => g.currency), rates),
         updated_at: entry.fetched_at ?? null,
         sources: entry.sources ?? [],
-        url: await fuelPageUrl(entry.country_code),
+        // Регионы и метро-области подписаны на языке пользователя (names[locale]), иначе английским именем.
+        converted: entry.converted ?? null,
+        subdivisions: (entry.subdivisions ?? []).map((s) => ({ ...s, name: s.name_localized ?? s.name })),
+        dual_pricing: entry.dual_pricing ?? null,
+        url: await fuelPageUrl(entry.country_code, locale),
         source: SOURCE,
       },
     };
   }
 
+  const { fuel, rates } = await fetchFuelAndRates();
   const perLiter = (c: FuelCountry, ft: string) => finite(toEurPerLiter(toEur(c.prices?.[ft], currencyOf(c, ft), rates), unitOf(c, ft)));
   const overview = Object.values(fuel.data)
     .slice(0, 20)
@@ -240,7 +353,110 @@ export async function getFuelPrices({
         text: `Fuel prices (showing 20 of ${Object.keys(fuel.data).length} countries, local units; ≈ EUR per liter in brackets):\n\n${summary}\n\nPass country_code to get detailed data for one country.`,
       },
     ],
-    structuredContent: { mode: "overview", rows: overview, rates: ratesFor([], rates), url: await fuelPageUrl(), source: SOURCE },
+    structuredContent: { mode: "overview", rows: overview, rates: ratesFor([], rates), url: await fuelPageUrl(undefined, locale), source: SOURCE },
+  };
+}
+
+/** Цена в другой валюте по курсам «единиц за 1 EUR»; null — курса нет. */
+function convertPrice(v: number, from: string, to: string, rates: Record<string, number>): number | null {
+  const eur = toEur(v, from, rates);
+  if (isNaN(eur)) return null;
+  const t = to.toUpperCase();
+  if (t === "EUR") return eur;
+  return rates[t] ? eur * rates[t] : null;
+}
+
+/**
+ * Цены одного региона (штат США, субъект РФ…) по названию, коду или городу: одна логика для всех
+ * стран с региональными ценами. Поиск — на сайте (/api/fuel/prices?region=), с опечатками и транслитом.
+ */
+async function getRegionFuelPrices({
+  country_code,
+  region,
+  currency,
+  locale,
+}: {
+  country_code?: string;
+  region: string;
+  currency?: string;
+  locale?: string;
+}) {
+  let raw: unknown;
+  try {
+    raw = await apiGet("/api/fuel/prices", { country: country_code?.toUpperCase(), region, locale: locale ?? "en", currency: currency?.toUpperCase(), compact: 1 });
+  } catch {
+    return {
+      content: [{ type: "text" as const, text: `No region with fuel prices matches "${region}"${country_code ? ` in ${country_code.toUpperCase()}` : ""}. Check the spelling, or call get_fuel_prices with country_code only to see which regions have prices.` }],
+      isError: true,
+    };
+  }
+  const fuel = FuelResponseSchema.parse(raw);
+  const ratesRaw = RatesResponseSchema.safeParse(await apiGet("/api/currency/rates"));
+  const rates = ratesRaw.success ? ratesRaw.data.rates : {};
+  // Несколько стран — берём ту, где совпадение лучше («California» — США, «Волгоград» — Россия).
+  const entry = Object.values(fuel.data).sort(
+    (a, b) => (b.subdivisions?.[0]?.match?.score ?? 0) - (a.subdivisions?.[0]?.match?.score ?? 0)
+  )[0];
+  const regions = entry?.subdivisions ?? [];
+  if (!entry || regions.length === 0) {
+    return { content: [{ type: "text" as const, text: `No region with fuel prices matches "${region}".` }], isError: true };
+  }
+
+  const user = currency?.toUpperCase();
+  const lines: string[] = [];
+  for (const s of regions.slice(0, 3)) {
+    const name = s.name_localized ?? s.name;
+    const via = s.match?.city ? ` (found by city: ${s.match.city})` : "";
+    lines.push(`${name} (${s.code}), ${entry.country_name}${via}`);
+    lines.push(`  Prices in ${s.currency}/${s.unit}${user && user !== s.currency ? `, ≈ ${user}` : ""}${s.currency !== "EUR" && !(user === "EUR" && s.unit === "liter") ? ", ≈ EUR/liter" : ""}; change over a week:`);
+    for (const ft of FUEL_TYPES) {
+      const v = s.prices[ft];
+      if (v == null) continue;
+      const parts = [`${v.toFixed(2)} ${s.currency}/${s.unit}`];
+      const inUser = user && user !== s.currency ? convertPrice(v, s.currency, user, rates) : null;
+      if (inUser != null) parts.push(`≈ ${inUser.toFixed(2)} ${user}/${s.unit}`);
+      // EUR за литр — общая шкала для сравнения; не повторяем, если она уже показана как валюта человека.
+      const eurL = (s.currency !== "EUR" || s.unit !== "liter") && !(user === "EUR" && s.unit === "liter") ? toEurPerLiter(toEur(v, s.currency, rates), s.unit) : NaN;
+      if (!isNaN(eurL)) parts.push(`≈ ${eurL.toFixed(3)} EUR/liter`);
+      const ch = s.changes?.[ft];
+      const week = ch == null ? "n/a" : `${ch > 0 ? "+" : ""}${ch.toFixed(1)}%`;
+      lines.push(`    ${FUEL_TYPE_LABELS[ft].padEnd(17)} ${parts.join("  ")}  (week: ${week})`);
+    }
+    if (s.price_date) lines.push(`  Price date at the source: ${s.price_date}`);
+    if (s.sources?.length) lines.push(`  Sources: ${s.sources.join(", ")}`);
+    if (s.metros?.length) lines.push(`  ${s.metros.length} city/metro prices in structuredContent.subdivisions[].metros`);
+    if (s.url) lines.push(`  Page: ${s.url}`);
+    lines.push("");
+  }
+  if (regions.length > 3) lines.push(`${regions.length - 3} more regions also match; give a more exact name.`);
+
+  const grades = FUEL_TYPES.filter((ft) => entry.prices?.[ft] != null).map((ft) => ({
+    type: ft,
+    price: entry.prices![ft] as number,
+    currency: currencyOf(entry, ft),
+    unit: unitOf(entry, ft),
+  }));
+
+  return {
+    content: [{ type: "text" as const, text: lines.join("\n").trim() }],
+    structuredContent: {
+      mode: "country",
+      country: { code: entry.country_code, name: entry.country_name },
+      local_currency: entry.currency,
+      grades,
+      rates: ratesFor([...grades.map((g) => g.currency), ...(user ? [user] : [])], rates),
+      updated_at: entry.fetched_at ?? null,
+      sources: entry.sources ?? [],
+      region_query: region,
+      subdivisions: regions.map((s) => ({
+        ...s,
+        name: s.name_localized ?? s.name,
+        metros: s.metros?.map((m) => ({ ...m, name: (locale && m.names?.[locale]) || m.name })),
+      })),
+      dual_pricing: entry.dual_pricing ?? null,
+      url: regions[0].url ?? (await fuelPageUrl(entry.country_code, locale)),
+      source: SOURCE,
+    },
   };
 }
 
@@ -258,6 +474,30 @@ function formatCountry(c: FuelCountry, rates: Record<string, number>): string {
   });
   if (c.fetched_at) lines.push(`  Updated:  ${c.fetched_at}`);
   if (c.sources?.length) lines.push(`  Sources:  ${c.sources.join(", ")}`);
+  if (c.dual_pricing?.local_prices?.length) {
+    const en = (t?: Record<string, string> | null) => (t ? t.en ?? Object.values(t)[0] ?? "" : "");
+    lines.push(`  Prices above are what tourists / foreign vehicles pay${c.dual_pricing.tourist_rule ? `: ${en(c.dual_pricing.tourist_rule)}` : "."}`);
+    lines.push("  Prices for locals:");
+    c.dual_pricing.local_prices.forEach((p) => {
+      const label = FUEL_TYPE_LABELS[p.fuel_type as FuelType] ?? p.fuel_type;
+      const rule = en(p.rule);
+      lines.push(`    ${label.padEnd(15)} ${fmtPair(p.price, p.currency, p.unit ?? "liter", rates, p.currency.toUpperCase() === "EUR")}${rule ? ` — ${rule}` : ""}`);
+    });
+  }
+  if (c.subdivisions?.length) {
+    const first = c.subdivisions[0];
+    const asOf = c.subdivisions.map((s) => s.price_date).filter(Boolean).sort()[0];
+    // Колонки — грейды, которые есть у регионов страны (США: regular/premium/super/diesel, РФ: АИ-92/95/100, ДТ, газ).
+    const grades = FUEL_TYPES.filter((ft) => c.subdivisions!.some((s) => s.prices[ft] != null));
+    lines.push(`  By ${c.country_code === "US" ? "state" : "region"} (${first.currency}/${first.unit}; ${grades.map((g) => FUEL_TYPE_LABELS[g]).join(" / ")}${asOf ? `; source price date ${asOf}` : ""}):`);
+    const f = (v?: number) => (v == null ? "—" : v.toFixed(3));
+    c.subdivisions.forEach((s) => {
+      const metros = s.metros?.length ? `  (${s.metros.length} metro areas)` : "";
+      lines.push(`    ${s.code.padEnd(7)} ${(s.name_localized ?? s.name).padEnd(24)} ${grades.map((g) => f(s.prices[g])).join(" / ")}${metros}`);
+    });
+    if (c.subdivisions.some((s) => s.metros?.length)) lines.push("  Metro-area prices per state are in structuredContent.subdivisions[].metros.");
+    lines.push("  Pass region (name, code or city) for one region with its week change, sources and page link.");
+  }
   return lines.join("\n");
 }
 
@@ -420,11 +660,32 @@ export async function compareFuelPrices({
 // find_cheapest_fuel — sorts by EUR-normalized price across a region
 // ------------------------------------------------------------------
 
+/**
+ * Подрегионы Европы — списком стран: в данных у страны только крупный регион. Агенты спрашивают
+ * «Балканы», «Западная Европа» (журнал MCP, 29.11–01.12.2026) и получали всю Европу.
+ * Европа — по UN M49, Балканы и Скандинавия — по обиходному смыслу.
+ */
+const SUBREGIONS: Record<string, string[]> = {
+  western_europe: ["AT", "BE", "FR", "DE", "LI", "LU", "MC", "NL", "CH"],
+  northern_europe: ["DK", "EE", "FI", "IS", "IE", "LV", "LT", "NO", "SE", "GB"],
+  southern_europe: ["AL", "AD", "BA", "HR", "GR", "IT", "MT", "ME", "MK", "PT", "SM", "RS", "SI", "ES", "XK"],
+  eastern_europe: ["BY", "BG", "CZ", "HU", "MD", "PL", "RO", "RU", "SK", "UA"],
+  central_europe: ["AT", "CZ", "DE", "HU", "LI", "PL", "SK", "SI", "CH"],
+  balkans: ["AL", "BA", "BG", "HR", "GR", "ME", "MK", "RO", "RS", "SI", "XK"],
+  scandinavia: ["DK", "NO", "SE", "FI", "IS"],
+};
+
+const REGIONS = [
+  "europe", "asia", "africa", "north_america", "south_america", "oceania", "world",
+  "western_europe", "northern_europe", "southern_europe", "eastern_europe", "central_europe",
+  "balkans", "scandinavia",
+] as const;
+
 export const findCheapestFuelInput = {
   region: z
-    .enum(["europe", "asia", "africa", "north_america", "south_america", "oceania", "world"])
+    .enum(REGIONS)
     .default("world")
-    .describe("Region to search. Default: world (all countries)."),
+    .describe("Region to search: a continent, a sub-region of Europe (western_europe, southern_europe, balkans, scandinavia…) or world (default, all countries). For one country use get_fuel_prices."),
   fuel_type: z
     .enum(FUEL_TYPES)
     .default("diesel")
@@ -455,6 +716,7 @@ const ASIAN_CIS = new Set(["AM", "AZ", "GE", "KG", "KZ", "TJ", "UZ"]);
 
 function inFuelRegion(region: string, c: z.infer<typeof FuelCountrySchema>): boolean {
   if (region === "world") return true;
+  if (SUBREGIONS[region]) return SUBREGIONS[region].includes(c.country_code.toUpperCase());
   if (region === "asia" && c.region === "cis" && ASIAN_CIS.has(c.country_code)) return true;
   return (FUEL_REGIONS[region] ?? [region]).includes(c.region ?? "");
 }
@@ -465,7 +727,7 @@ export async function findCheapestFuel({
   limit,
   order = "cheapest",
 }: {
-  region: "europe" | "asia" | "africa" | "north_america" | "south_america" | "oceania" | "world";
+  region: (typeof REGIONS)[number];
   fuel_type: FuelType;
   limit: number;
   order?: "cheapest" | "most_expensive";

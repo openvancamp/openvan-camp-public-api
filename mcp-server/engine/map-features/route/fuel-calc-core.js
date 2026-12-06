@@ -182,6 +182,37 @@ export async function countrySegments(coords, totalKm) {
         if (last && last.cc === cc) { last.km += km; } else { segments.push({ cc, km }); }
     }
 
+    return collapseBorderZigzags(segments);
+}
+
+/**
+ * Дорога вдоль пограничной реки у перехода (Lalamor: Эквадор → Перу) по упрощённым
+ * границам «прыгает» туда-обратно: A 804, B 19, A 12, B 2311 — в панели две лишние строки.
+ * Схлопываем только шаблон A·B·A·B с двумя короткими серединами: страна сменилась один раз.
+ * Настоящий короткий транзит (Неум: HR · BA 9 км · HR) так не выглядит и остаётся строкой.
+ */
+const ZIGZAG_MAX_KM = 30;
+const ZIGZAG_SLIVER_KM = 3;
+const ZIGZAG_LONG_MAX_KM = 60;
+function collapseBorderZigzags(segments) {
+    let changed = true;
+    while (changed) {
+        changed = false;
+        for (let i = 1; i + 2 < segments.length; i++) {
+            const a = segments[i - 1], b = segments[i], a2 = segments[i + 1], b2 = segments[i + 2];
+            // Вторая форма: одна середина — сшивка в 1–2 км, другая длиннее (Белград → Сараево:
+            // RS 138 · BA 32 · RS 1 · BA 127). Через два перехода за километр дорога не ходит.
+            const short = Math.min(b.km, a2.km), long = Math.max(b.km, a2.km);
+            if (a.cc === a2.cc && b.cc === b2.cc
+                && ((b.km < ZIGZAG_MAX_KM && a2.km < ZIGZAG_MAX_KM) || (short < ZIGZAG_SLIVER_KM && long < ZIGZAG_LONG_MAX_KM))) {
+                a.km += a2.km;
+                b2.km += b.km;
+                segments.splice(i, 2);
+                changed = true;
+                break;
+            }
+        }
+    }
     return segments;
 }
 
@@ -554,6 +585,163 @@ export function formatFerryHintText(ferry, tmpl, hShort, minShort) {
         .replace(':duration', durStr);
 }
 
+/* ── Паромы и высоты маршрута: одна логика для панели /maps и калькулятора /tools (06.12.2026).
+   До этого калькулятор держал свою копию подсказок и искал паром по словарю пар стран. ── */
+
+/** Паром из ответа сервера (FerryRouteMatcher) → подсказка. Текст — без HTML, экранирует вызывающий. */
+export function ferryHintFromLeg(f) {
+    let route = f.from && f.to ? f.from + ' → ' + f.to : (f.name || '');
+    if (f.operators && f.operators.length) {
+        // «Scandlines, Scandlines GmbH» — одна компания под двумя подписями OSM: оставляем короткую.
+        const ops = f.operators.filter((op, i, all) => !all.some((other, j) => j !== i && other.length < op.length && op.indexOf(other) === 0)
+            && all.indexOf(op) === i);
+        route += ' (' + ops.slice(0, 2).join(', ') + ')';
+    }
+    return {
+        id: f.id || null, fare: f.fare && f.fare.prices ? f.fare : null, route, durationMin: f.duration_min,
+        train: f.kind === 'shuttle_train', free: f.free === true, season: f.season || null, fares: f.motorhome_fares || null,
+        buy: /^https:\/\//.test(f.booking_url || '') ? f.booking_url : null,
+        fromKm: typeof f.from_km === 'number' ? f.from_km : null, toKm: typeof f.to_km === 'number' ? f.to_km : null,
+        fromPoint: Array.isArray(f.from_point) ? f.from_point : null, toPoint: Array.isArray(f.to_point) ? f.to_point : null,
+    };
+}
+
+/** Паромы, отходящие из страны i (countries: [{cc, km}] по порядку маршрута): страна причала и его километр. */
+export function ferriesFromCountry(ferries, countries, i) {
+    if (!Array.isArray(ferries) || !countries[i]) { return []; }
+    const starts = [];
+    let acc = 0;
+    countries.forEach(c => { starts.push(acc); acc += c.km || 0; });
+    return ferries.filter(f => {
+        const cc = f.from_cc;
+        let idx = -1;
+        countries.forEach((c, j) => { if ((!cc || c.cc === cc) && starts[j] <= f.from_km + 1) { idx = j; } });
+        if (idx === -1) { idx = countries.findIndex(c => c.cc === cc); }
+        if (idx === -1) { idx = 0; }
+        return idx === i;
+    }).map(ferryHintFromLeg);
+}
+
+/** «Паром A → B (перевозчик) · ~20 мин · бесплатно · только летом … · кемпер от …» — без цены и билетов. */
+export function ferryHintPlainText(hint, T, locale) {
+    const day = mmdd => {
+        const p = String(mmdd || '').split('-');
+        return p.length === 2 ? new Date(2000, +p[0] - 1, +p[1]).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) : '';
+    };
+    let camper = '';
+    const prices = !hint.fare && hint.fares && hint.fares.rows ? hint.fares.rows.map(r => r.single).filter(v => v > 0) : [];
+    if (prices.length) {
+        const money = new Intl.NumberFormat(locale, { style: 'currency', currency: hint.fares.currency }).format(Math.min(...prices));
+        camper = ' · ' + (T.route_ferry_camper || 'campervan from :price').replace(':price', money);
+    }
+    // Челнок Евротоннеля — поезд, а не паром: своя подпись («Поезд-челнок Фолкстон → Кале · ~35 мин»).
+    return formatFerryHintText(hint, hint.train ? (T.route_shuttle || T.route_ferry) : T.route_ferry, T.duration_h_short, T.duration_min_short)
+        + (hint.free ? ' · ' + (T.route_ferry_free || 'free') : '')
+        + (hint.season && hint.season.from ? ' · ' + (T.route_ferry_summer || 'summer only, :from – :to')
+            .replace(':from', day(hint.season.from)).replace(':to', day(hint.season.to)) : '')
+        + camper;
+}
+
+/**
+ * Цена переправы для своей машины: из сводки платных (тогда она уже в сумме «Платные дороги»),
+ * иначе из справочника по классу машины. ratesPerEur — курсы за 1 EUR (для перевода в евро).
+ */
+export function ferryLegPrice(hint, tollItems, vehicleClass, ratesPerEur) {
+    if (!hint || !hint.fare) { return null; }
+    const item = (tollItems || []).find(it => it.meta && it.meta.kind === 'ferry' && it.meta.slug === hint.fare.slug);
+    const toEur = (amount, currency) => currency === 'EUR' ? amount : (ratesPerEur && ratesPerEur[currency] ? amount / ratesPerEur[currency] : null);
+    if (item) { return { amount: item.amount_local, currency: item.currency, eur: item.amount_eur != null ? item.amount_eur : toEur(item.amount_local, item.currency), inTotal: true }; }
+    const v = hint.fare.prices[vehicleClass] || hint.fare.prices.van || hint.fare.prices.car;
+    return v ? { amount: v, currency: hint.fare.currency, eur: toEur(v, hint.fare.currency), inTotal: false } : null;
+}
+
+/** «переправа ≈ $50 (52 000 CLP) — уже в сумме платных дорог»: крупно валюта читателя, в скобках — местная. */
+export function ferryPriceText(price, T, locale, formatEur, userCurrency) {
+    if (!price) { return ''; }
+    let local;
+    try {
+        local = new Intl.NumberFormat(locale, { style: 'currency', currency: price.currency, maximumFractionDigits: price.amount % 1 ? 2 : 0 }).format(price.amount);
+    } catch (e) { local = price.amount + ' ' + price.currency; }
+    const money = price.eur != null && userCurrency !== price.currency ? '≈ ' + formatEur(price.eur) + ' (' + local + ')' : local;
+    const tpl = price.inTotal ? (T.route_ferry_price_in_total || 'crossing :price, included in tolls') : (T.route_ferry_price || 'crossing :price');
+    return tpl.replace(':price', money);
+}
+
+/** Километры вдоль линии [[lng, lat], …] от её начала. */
+export function lineKmAt(coords) {
+    const R = 6371, rad = Math.PI / 180, kmAt = [0];
+    for (let i = 1; i < coords.length; i++) {
+        const a = coords[i - 1], b = coords[i];
+        const dLat = (b[1] - a[1]) * rad, dLng = (b[0] - a[0]) * rad;
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLng / 2) ** 2;
+        kmAt.push(kmAt[i - 1] + 2 * R * Math.asin(Math.sqrt(h)));
+    }
+    return kmAt;
+}
+
+/**
+ * Высшая точка каждой страны маршрута: из высших точек кусков линии (road.elev_points, [lng, lat, м])
+ * по километру точки на линии относим её к стране (countries: [{km}], в сумме — длина маршрута).
+ * Результат по индексу страны: {m, lng, lat, at} (at — индекс вершины линии).
+ */
+export function countryPeaks(elevPoints, coords, countries) {
+    if (!Array.isArray(elevPoints) || !elevPoints.length || !coords || coords.length < 2 || !countries || !countries.length) { return []; }
+    const rad = Math.PI / 180, kmAt = lineKmAt(coords);
+    let total = 0;
+    const ends = [];
+    countries.forEach(c => { total += c.km || 0; ends.push(total); });
+    const scale = total > 0 ? kmAt[kmAt.length - 1] / total : 1;
+    const best = [];
+    let from = 0;
+    for (const pt of elevPoints) {
+        // Точки идут по порядку линии: ближайшую вершину ищем вперёд от прошлой находки.
+        let bi = from, bd = Infinity;
+        for (let j = from; j < coords.length; j++) {
+            const dx = (coords[j][0] - pt[0]) * Math.cos(pt[1] * rad), dy = coords[j][1] - pt[1];
+            const d = dx * dx + dy * dy;
+            if (d < bd) { bd = d; bi = j; }
+            if (bd < 1e-8) { break; }
+        }
+        if (bd > 0.0025) { continue; }
+        from = bi;
+        const km = kmAt[bi] / scale;
+        let idx = 0;
+        while (idx < ends.length - 1 && km > ends[idx]) { idx++; }
+        if (!best[idx] || pt[2] > best[idx].m) { best[idx] = { m: pt[2], lng: pt[0], lat: pt[1], at: bi }; }
+    }
+    return best;
+}
+
+/**
+ * Строка страны для каждой точки маршрута (points: [{lat, lng}] по порядку) — по километру
+ * ближайшей вершины линии. Точка относится к ОДНОЙ строке: вторая Франция в Лион → Женева → Турин
+ * не получает «(Лион)». Нет линии — первая и последняя точки к первой и последней строке.
+ */
+export function waypointRows(points, coords, countries) {
+    const n = (countries || []).length;
+    if (!n || !points || !points.length) { return []; }
+    if (!coords || coords.length < 2) { return points.map((p, k) => k === 0 ? 0 : (k === points.length - 1 ? n - 1 : -1)); }
+    const rad = Math.PI / 180, kmAt = lineKmAt(coords);
+    let total = 0;
+    const ends = [];
+    countries.forEach(c => { total += c.km || 0; ends.push(total); });
+    const scale = total > 0 ? kmAt[kmAt.length - 1] / total : 1;
+    let from = 0;
+    return points.map(pt => {
+        let bi = from, bd = Infinity;
+        for (let j = from; j < coords.length; j++) {
+            const dx = (coords[j][0] - pt.lng) * Math.cos(pt.lat * rad), dy = coords[j][1] - pt.lat;
+            const d = dx * dx + dy * dy;
+            if (d < bd) { bd = d; bi = j; }
+        }
+        from = bi;
+        const km = kmAt[bi] / scale;
+        let idx = 0;
+        while (idx < ends.length - 1 && km > ends[idx]) { idx++; }
+        return idx;
+    });
+}
+
 /**
  * Возвращает целое число процентов разницы цен (next дороже prev) если разница >5%,
  * иначе null. Используется для подсказки "заправьтесь до полного".
@@ -572,6 +760,125 @@ export function formatFillupHintText(tmpl, countryName, nextName, percent) {
         .replace(':country', countryName)
         .replace(':next', nextName)
         .replace(':percent', percent);
+}
+
+/**
+ * Совет по заправке в стране i: что сделать и почему — одной фразой (панель /maps, калькулятор,
+ * «Копировать»). optCosts — стратегия в единицах человека: [{fuelBought, priceEur, tankFullAtExit}];
+ * o: {unit, tankCapacity (в тех же единицах), name(j), nameIn(j) — «в Грузии»}.
+ * @returns {{skip: boolean, main: string, reason: string}|null}
+ */
+export function tankAdvice(i, optCosts, T, o) {
+    var opt = optCosts && optCosts[i];
+    if (!opt || opt.priceEur === null) { return null; }
+    var unit = o.unit, rpTankCapacity = o.tankCapacity;
+    var n = optCosts.length;
+    var place = function (tpl, key, j) {
+        return tpl.replace(':' + key + '_in', o.nameIn(j)).replace(':' + key, o.name(j));
+    };
+    var liters = function (tpl, l) { return tpl.replace(':liters', Math.round(l)).replace(':unit', unit); };
+    var bought = function (j) { return optCosts[j] ? optCosts[j].fuelBought : 0; };
+    var kind = classifyFill(opt.fuelBought, rpTankCapacity);
+
+    if (kind === 'reserve') {
+        var src = -1;
+        for (var b = i - 1; b >= 0; b--) { if (bought(b) > 0.5) { src = b; break; } }
+        if (src < 0) { return null; }
+        var why = place(T.route_tank_why_skip || 'the fuel from :src will last', 'src', src);
+        var dearer = pctMoreExpensive(optCosts[src].priceEur, opt.priceEur);
+        if (dearer !== null && T.route_tank_why_here_pricier) { why += '; ' + T.route_tank_why_here_pricier.replace(':percent', dearer); }
+        return { skip: true, main: T.route_tank_action_skip || "Don't refuel here", reason: why };
+    }
+
+    var main;
+    if (kind === 'multi') {
+        main = liters(T.route_tank_action_route || 'Buy here: :liters :unit', opt.fuelBought);
+    } else if (kind === 'full') {
+        main = liters(T.route_tank_action_full || 'Fill up the tank: :liters :unit', opt.fuelBought);
+    } else {
+        main = liters((opt.tankFullAtExit && T.route_tank_action_topup_full) || T.route_tank_action_topup || 'Top up: :liters :unit', opt.fuelBought);
+    }
+
+    var parts = [];
+    if (kind === 'multi') {
+        parts.push((T.route_tank_action_refuels || 'tank :cap :unit · ~:stops fill-ups')
+            .replace(':cap', Math.round(rpTankCapacity)).replace(':unit', unit)
+            .replace(':stops', estimateRefuels(opt.fuelBought, rpTankCapacity)));
+        if (opt.tankFullAtExit && i + 1 < n && T.route_tank_why_full_at_border) { parts.push(T.route_tank_why_full_at_border); }
+    }
+    if (i + 1 < n) {
+        var next = -1;
+        for (var k = i + 1; k < n; k++) { if (bought(k) > 0.5) { next = k; break; } }
+        if (next < 0 && T.route_tank_why_to_finish) {
+            parts.push(T.route_tank_why_to_finish);
+        } else if (next > i + 1 && T.route_tank_why_next_stop) {
+            parts.push(place(T.route_tank_why_next_stop, 'next', next));
+        }
+        // Самая дорогая из стран дальше — до следующей заправки включительно — главная
+        // причина брать здесь: «в Грузии дороже на 84%».
+        var worst = null, worstAt = -1;
+        for (var w = i + 1; w <= (next < 0 ? n - 1 : next); w++) {
+            var pct = optCosts[w] ? pctMoreExpensive(opt.priceEur, optCosts[w].priceEur) : null;
+            if (pct !== null && (worst === null || pct > worst)) { worst = pct; worstAt = w; }
+        }
+        if (worstAt >= 0 && T.route_tank_action_pricier) {
+            parts.push(place(T.route_tank_action_pricier, 'next', worstAt).replace(':percent', worst));
+        } else if (next === i + 1) {
+            var nextPrice = optCosts[next].priceEur;
+            if (!opt.tankFullAtExit && nextPrice !== null && nextPrice < opt.priceEur * 0.95 && T.route_tank_why_cheaper_next) {
+                parts.push(place(T.route_tank_why_cheaper_next, 'next', next)
+                    .replace(':percent', Math.round((1 - nextPrice / opt.priceEur) * 100)));
+            } else if (opt.tankFullAtExit && T.route_tank_why_not_cheaper) {
+                parts.push(place(T.route_tank_why_not_cheaper, 'next', next));
+            }
+        }
+    }
+
+    return { skip: false, main: main, reason: parts.join('; ') };
+}
+
+/**
+ * Разбивка «Сэкономлено»: где берём впрок и где за счёт этого не платим дорого.
+ * Разница по стране = (куплено − сожжено) × цена этой страны. needs[j] — расход участка в тех же единицах.
+ * o: {unit, name(j), formatCost(eur)} → строки без разметки.
+ */
+export function savingsLines(optCosts, needs, T, o) {
+    const lines = [];
+    (optCosts || []).forEach((so, j) => {
+        if (!so || so.priceEur === null) { return; }
+        const diff = so.fuelBought - (needs[j] || 0);
+        if (Math.abs(diff) < 1) { return; }
+        const tpl = diff > 0 ? T.route_tank_savings_more : T.route_tank_savings_less;
+        if (!tpl) { return; }
+        lines.push(tpl.replace(':country', o.name(j))
+            .replace(':liters', Math.round(Math.abs(diff))).replace(':unit', o.unit)
+            .replace(':price', o.formatCost(so.priceEur) + '/' + o.unit));
+    });
+    return lines;
+}
+
+/**
+ * Цена страны по регионам маршрута (штаты США): средняя цен регионов, взвешенная по км, как
+ * роудбук (plan.js localPrice). Региона или вида топлива нет в ценах — его км идут по средней
+ * по стране. states: [{code: 'US-CA', km}] из /api/map/directions (us_states).
+ */
+export function stateAveragePrices(nationalPrices, subdivisions, states) {
+    const byCode = {};
+    (subdivisions || []).forEach(sub => { byCode[sub.code] = sub.prices || {}; });
+    const prices = {};
+    Object.keys(nationalPrices || {}).forEach(grade => {
+        const national = nationalPrices[grade];
+        if (national == null) { prices[grade] = national; return; }
+        let km = 0, sum = 0;
+        (states || []).forEach(st => {
+            const sp = byCode[st.code] || {};
+            const v = grade === 'premium' ? (sp.gasoline_super != null ? sp.gasoline_super : sp.gasoline_premium) : sp[grade];
+            sum += st.km * (v != null ? v : national);
+            km += st.km;
+        });
+        prices[grade] = km > 0 ? sum / km : national;
+    });
+    return prices;
 }
 
 // ---------- Sharing / copy ----------
@@ -885,6 +1192,8 @@ if (typeof window !== 'undefined') {
         EV_MODES, DEFAULT_EV_MODE, evModeKey, evPriceEurFor, evDbAvgEur, evPriceKnown, resolveUnitPriceEur, formatUnitPriceBreakdown,
         literToGallon, gallonToLiter, kmToMile, mileToKm, convertUnitPrice, routePricePerLiter, isApproxRoutePrice, LPG_KG_PER_LITER,
         FERRY_ROUTES, getFerryBetween, formatFerryDuration, formatFerryHintText,
+        tankAdvice, savingsLines, stateAveragePrices, waypointRows,
+        ferryHintFromLeg, ferriesFromCountry, ferryHintPlainText, ferryLegPrice, ferryPriceText, lineKmAt, countryPeaks,
         pctMoreExpensive, formatFillupHintText,
         codeToFlag, buildShareableRouteText,
         searchCity,

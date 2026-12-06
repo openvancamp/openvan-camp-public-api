@@ -757,9 +757,27 @@ export function buildPlan(payload, inputs, visa, env) {
     // Евро — из местной цены по курсам этого же пакета (payload.rates): так же страница
     // считает сумму в местной валюте, и две суммы топлива страны сходятся. prices_eur
     // пересчитан по курсу на момент кеша цен — только запасной путь.
-    const priceEur = (cc) => {
+    // Участок через несколько штатов (США): цена — средняя цен штатов, взвешенная по
+    // километрам в каждом (range.states из RoadbookPayload::withStates). Штата или вида
+    // топлива нет в ценах штатов — его километры идут по средней по стране.
+    const localPrice = (cc, range) => {
         const fuel = fuelKey ? payload.countries[cc]?.fuel : null;
-        const local = fuel?.prices?.[fuelKey];
+        const national = fuel?.prices?.[fuelKey];
+        if (national === null || national === undefined || !fuel?.states || !range?.states?.length) {
+            return national;
+        }
+        let km = 0;
+        let sum = 0;
+        range.states.forEach((st) => {
+            sum += st.km * (fuel.states[st.code]?.prices?.[fuelKey] ?? national);
+            km += st.km;
+        });
+
+        return km > 0 ? sum / km : national;
+    };
+    const priceEur = (cc, range = null) => {
+        const fuel = fuelKey ? payload.countries[cc]?.fuel : null;
+        const local = localPrice(cc, range);
         // Валюта — у вида топлива (Венесуэла: дизель в долларах); цена уже за литр (RoadbookPayload::fuelFor).
         const currency = fuel?.currencies?.[fuelKey] || fuel?.currency;
         const rate = currency === 'EUR' ? 1 : payload.rates?.[currency];
@@ -1191,7 +1209,7 @@ export function buildPlan(payload, inputs, visa, env) {
         rows.push(roadsRow({ route, r, i, p, round, roundK, payload, fmt, tollsForVisit, unknownToll, span }));
 
         // 4. Топливо — rows/fuel.js.
-        rows.push(fuelRow({ ranges, i, r, priceEur, cons, roundK, payload, fuelKey, env, p, round, backInfo, tank, fmt }));
+        rows.push(fuelRow({ ranges, i, r, priceEur, localPrice, cons, roundK, payload, fuelKey, env, p, round, backInfo, tank, fmt }));
 
         // Номера в стране — как выглядит номер местной машины (раздел /license-plates).
         const plate = payload.plateCatalog?.[r.cc] || null;
@@ -1303,10 +1321,14 @@ export function buildPlan(payload, inputs, visa, env) {
             const rank = c => (c.score || 0) - Math.abs(c.km - night.to) / 4;
             const free = countryCamps.filter(c => !takenCamps.has(c.id));
             const close = free.filter(c => Math.abs(c.km - night.to) <= CAMP_NIGHT_KM);
-            // Рядом с ночёвкой мест нет — ближайшие по пути в этой стране, с честной пометкой.
+            // Рядом с ночёвкой мест нет — ближайшие по пути, с честной пометкой, но не дальше
+            // половины дневного перегона: иначе ночёвке на 1189 км предлагались места на 1428
+            // и 1519 км, за следующей ночёвкой, а ночёвке на 5050 км — на 280 км позади.
+            const reach = Math.max(CAMP_NIGHT_KM, night.km / 2);
             const near = (close.length
                 ? close.sort((a, b) => rank(b) - rank(a))
-                : free.sort((a, b) => Math.abs(a.km - night.to) - Math.abs(b.km - night.to)))
+                : free.filter(c => Math.abs(c.km - night.to) <= reach)
+                    .sort((a, b) => Math.abs(a.km - night.to) - Math.abs(b.km - night.to)))
                 .slice(0, CAMPS_PER_NIGHT)
                 .sort((a, b) => a.km - b.km);
             near.forEach(c => takenCamps.add(c.id));
@@ -1388,8 +1410,15 @@ export function buildPlan(payload, inputs, visa, env) {
     // Климат запрашивается только по точкам погоды (у архива лимит); ночёвка без своего
     // климата берёт его у ближайшей точки не дальше 80 км — погода там та же.
     function nearestClimate(city) {
+        // До 80 км — любой сосед; до 150 км — только на той же высоте (±300 м): у ночёвки
+        // «Зима» ближайший город с климатом в 130 км, и день вне прогноза пропадал из сетки.
+        const close = (c) => {
+            const d = Math.abs(c.km - city.km);
+
+            return d <= 80 || (d <= 150 && Number.isFinite(c.ele) && Number.isFinite(city.ele) && Math.abs(c.ele - city.ele) <= 300);
+        };
         const near = cities
-            .filter(c => c.weather && payload.climate?.[`${c.cc}:${c.slug}`] && Math.abs(c.km - city.km) <= 80)
+            .filter(c => c.weather && payload.climate?.[`${c.cc}:${c.slug}`] && close(c))
             .sort((a, b) => Math.abs(a.km - city.km) - Math.abs(b.km - city.km))[0];
 
         return near ? payload.climate[`${near.cc}:${near.slug}`] : null;

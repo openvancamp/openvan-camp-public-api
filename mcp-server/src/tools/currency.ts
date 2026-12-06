@@ -17,7 +17,8 @@ export const getCurrencyRateInput = {
   to: z
     .string()
     .length(3)
-    .describe("Target currency ISO 4217 code, e.g. USD."),
+    .optional()
+    .describe("Target currency ISO 4217 code, e.g. USD. If omitted: USD, or EUR when converting from USD."),
   amount: z
     .number()
     .positive()
@@ -31,9 +32,11 @@ export async function getCurrencyRate({
   amount,
 }: {
   from: string;
-  to: string;
+  to?: string;
   amount: number;
 }) {
+  // Агенты спрашивают «курс EUR» одной валютой (журнал MCP, 02.12.2026) — вторую подставляем.
+  to ??= from.toUpperCase() === "USD" ? "EUR" : "USD";
   const raw = await apiGet("/api/currency/rates");
   const parsed = RatesResponseSchema.safeParse(raw);
 
