@@ -1,11 +1,12 @@
 # @openvancamp/mcp-server
 
 [![npm version](https://img.shields.io/npm/v/@openvancamp/mcp-server.svg)](https://www.npmjs.com/package/@openvancamp/mcp-server)
-[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Code: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](./LICENSE)
+[![Data: CC BY 4.0](https://img.shields.io/badge/data-CC%20BY%204.0-467187)](https://creativecommons.org/licenses/by/4.0/)
 
 **Official MCP server for [OpenVan.camp](https://openvan.camp)** — free, no-auth, machine-readable vanlife and RV travel data for AI agents.
 
-Exposes 32 read-only tools and a trip planner via the [Model Context Protocol](https://modelcontextprotocol.io) so you can ask your AI assistant about:
+Exposes 33 tools (32 read-only tools and the trip planner) via the [Model Context Protocol](https://modelcontextprotocol.io) so you can ask your AI assistant about:
 
 - **Whole road trips** — `plan_road_trip` builds an [OpenVan.camp roadbook](https://openvan.camp/en/roadbook): day-by-day plan with overnights, budget (fuel, tolls, vignettes, ferries), entry and vehicle rules for every country on the way, and a shareable roadbook page
 - **Fuel prices** across all API-supported countries, using the same price keys as `/api/fuel/prices`
@@ -27,7 +28,13 @@ Exposes 32 read-only tools and a trip planner via the [Model Context Protocol](h
 
 Every tool also returns an **interactive card** ([MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps)) that Claude and ChatGPT render right in the chat: weather with the best and toughest cities of the week, fuel and toll tables with a currency switch, visa terms with a leave-by date, event and news carousels, the whole trip plan. Hosts without MCP Apps get the same data as text.
 
-Data is CC BY 4.0. Attribute *OpenVan.camp* when citing.
+Clients without cards still get a picture: `plan_road_trip` returns a **PNG map of the route** inline, plus links to the map and a **GPX file** for a navigator. Every answer ends with a link to the matching page on openvan.camp.
+
+When a place name is ambiguous (Valencia in Spain or in Venezuela), `plan_road_trip` **asks the user** through MCP elicitation if the client supports it; otherwise it answers with the candidates so the assistant can ask.
+
+**Resources** (`resources/list`, `resources/read`) give the reference lists in one read instead of guessing values: `openvan://reference/fuel-types` (fuel types and the countries that have a price for each), `openvan://reference/fuel-regions` (regions of `find_cheapest_fuel`), `openvan://reference/countries` (codes, names, page slugs), `openvan://reference/currency-rates` (rates per 1 EUR).
+
+**License:** the server code is MIT; the data it returns is CC BY 4.0 — attribute *OpenVan.camp* when citing.
 
 ---
 
@@ -94,7 +101,7 @@ npx -y @openvancamp/mcp-server
 
 | Tool | Description |
 |---|---|
-| `plan_road_trip` | Whole trip between 2–10 places via the OpenVan.camp roadbook: day-by-day overnights, budget, per-country entry and vehicle rules (Schengen 90/180), holidays, safety, power, checklist, link to the roadbook |
+| `plan_road_trip` | Whole trip between 2–10 places via the OpenVan.camp roadbook: day-by-day overnights, budget, per-country entry and vehicle rules (Schengen 90/180), holidays, safety, power, checklist, PNG route map, GPX, link to the roadbook |
 | `get_country_travel_brief` | One country at a glance: entry and allowed stay for your passport, weather, fuel, road rules, holidays for the next 30 days, safety, power plugs, customs, food prices |
 | `get_fuel_prices` | Current retail fuel prices per country |
 | `compare_fuel_prices` | Compare one fuel type across 2–10 countries |
@@ -203,7 +210,10 @@ printf '%s\n%s\n%s\n' \
 
 ## License
 
-MIT for this server. Data returned by the server is licensed CC BY 4.0 — please attribute **OpenVan.camp** when using it.
+Two licenses, for two different things:
+
+- **Code** of this server: MIT ([LICENSE](./LICENSE)).
+- **Data** the server returns: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — attribute **OpenVan.camp** when using it. Ferry lines and ports are an OpenStreetMap derivative (ODbL).
 
 ## Links
 

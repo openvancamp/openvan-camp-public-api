@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { inputRequired, inputResponse } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { apiGet, apiPost, OpenVanApiError } from "../client.js";
-import { ATTRIBUTION_FOOTER } from "../config.js";
+import { ATTRIBUTION_FOOTER, BASE_URL, SOURCE_TAG, USER_AGENT } from "../config.js";
 import { SITE } from "../ui/bridge.js";
 
 /**
@@ -202,11 +203,107 @@ function roadbookStatus(code: string) {
   return p;
 }
 
-const createRoadbook = (args: Args, locale: string, inputs: Record<string, unknown>) =>
+const createRoadbook = (args: Args, locale: string, inputs: Record<string, unknown>, places: string[] = args.waypoints, ask = false) =>
   apiPost<{ code: string; url: string; status: string; points: Array<{ name: string; country_code: string | null }> }>(
     "/api/roadbook/from-places",
-    { places: args.waypoints, name: args.waypoints.join(" — ").slice(0, 80), locale, inputs }
+    { places, name: args.waypoints.join(" — ").slice(0, 80), locale, inputs, ...(ask ? { ambiguity: "ask" } : {}) }
   );
+
+/**
+ * Картинка маршрута (PNG с сайта) — для клиентов без наших карточек: её видно в любом чате,
+ * как static_map_image_tool у Mapbox. Не вышло — ответ без картинки, ссылки остаются в тексте.
+ */
+async function routeMapImage(code: string, locale: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/roadbook/${code}/map.png?locale=${locale}&source=${SOURCE_TAG}`, {
+      headers: { "User-Agent": USER_AGENT },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/png")) {
+      process.stderr.write(`[openvan-mcp] route map ${code}: HTTP ${res.status} ${res.headers.get("content-type")}\n`);
+      return null;
+    }
+    return Buffer.from(await res.arrayBuffer()).toString("base64");
+  } catch (e) {
+    process.stderr.write(`[openvan-mcp] route map ${code}: ${e instanceof Error ? e.message : String(e)}\n`);
+    return null;
+  }
+}
+
+/** Что нужно plan_road_trip, чтобы спросить человека (elicitation), а не угадывать место. */
+export type ElicitContext = { canElicit: boolean; inputResponses?: Record<string, unknown>; requestState?: string };
+
+type Candidate = { name: string; country_code: string; country: string; population: number; query: string };
+
+const ASK_TEXT: Record<string, (place: string) => string> = {
+  en: (p) => `Several places are called "${p}". Which one do you mean?`,
+  ru: (p) => `«${p}» — так называется несколько мест. Какое вы имеете в виду?`,
+  de: (p) => `Es gibt mehrere Orte namens „${p}“. Welchen meinen Sie?`,
+  fr: (p) => `Plusieurs lieux s'appellent « ${p} ». Lequel voulez-vous dire ?`,
+  es: (p) => `Hay varios lugares llamados «${p}». ¿Cuál quiere decir?`,
+  pt: (p) => `Há vários lugares chamados «${p}». Qual deles?`,
+  tr: (p) => `"${p}" adında birden fazla yer var. Hangisini kastediyorsunuz?`,
+};
+
+/** Ответы на прошлые вопросы — в requestState: в повторном запросе приходят только свежие ответы. */
+function parseAnswers(state: string | undefined): Record<string, string> {
+  try {
+    const v = state ? JSON.parse(state) : {};
+    return v && typeof v === "object" ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Неоднозначное место: «Valencia» — Испания или Венесуэла. Клиент умеет спрашивать
+ * (elicitation) — спрашиваем человека; не умеет — отвечаем списком вариантов, и модель
+ * спрашивает сама. Раньше сайт молча брал самый населённый город (Венесуэлу).
+ */
+async function createWithClarification(args: Args, locale: string, inputs: Record<string, unknown>, ectx?: ElicitContext) {
+  const places = [...args.waypoints];
+  const answers = parseAnswers(ectx?.requestState);
+  for (let round = 0; ; round++) {
+    try {
+      return { created: await createRoadbook(args, locale, inputs, places, true) };
+    } catch (e) {
+      const body = (e instanceof OpenVanApiError ? e.body : null) as { error?: string; failed?: string; candidates?: Candidate[] } | null;
+      if (!(e instanceof OpenVanApiError) || e.status !== 409 || body?.error !== "ambiguous" || !body.candidates?.length || round > 10) throw e;
+      const index = places.indexOf(body.failed ?? "");
+      const key = `place_${index}`;
+      const queries = body.candidates.map((c) => c.query);
+      const view = inputResponse(ectx?.inputResponses, key);
+      const given = answers[key] ?? (view.kind === "elicit" && view.action === "accept" ? String(view.content?.place ?? "") : "");
+      if (index >= 0 && queries.includes(given)) {
+        places[index] = given;
+        answers[key] = given;
+        continue;
+      }
+      const list = body.candidates.map((c) => `${c.name}, ${c.country}`).join("; ");
+      if (index >= 0 && ectx?.canElicit && view.kind === "missing") {
+        const message = (ASK_TEXT[locale] ?? ASK_TEXT.en)(body.failed ?? "");
+        return {
+          ask: inputRequired({
+            inputRequests: {
+              [key]: inputRequired.elicit({
+                message,
+                requestedSchema: z.object({ place: z.enum(queries as [string, ...string[]]).describe(list) }),
+              }),
+            },
+            requestState: JSON.stringify(answers),
+          }),
+        };
+      }
+      const text = `"${body.failed}" matches several places: ${body.candidates.map((c) => c.query).join("; ")}. Ask the user which one they mean, then call plan_road_trip again with that exact name in waypoints.`;
+      return {
+        clarify: {
+          content: [{ type: "text" as const, text }],
+          structuredContent: { nodata: true, message: text, ambiguous: { place: body.failed, candidates: body.candidates }, locale },
+        },
+      };
+    }
+  }
+}
 
 // ------------------------------------------------------------------
 // get_roadbook_build_status — только для карточки: ход сборки, как экран роудбука
@@ -248,7 +345,7 @@ export async function getRoadbookBuildStatus(args: Partial<Args> & { code?: stri
   };
 }
 
-export async function planRoadTrip(args: Args) {
+export async function planRoadTrip(args: Args, ectx?: ElicitContext) {
   const locale = args.locale ?? "en";
   const currency = (args.currency ?? "EUR").toUpperCase();
   const rb = await roadbookTexts(locale);
@@ -257,10 +354,15 @@ export async function planRoadTrip(args: Args) {
   // 1. Роудбук — тем же путём, что мастер на сайте.
   let created: { code: string; url: string; status: string; points: Array<{ name: string; country_code: string | null }> };
   try {
-    created = await createRoadbook(args, locale, inputs);
+    const r = await createWithClarification(args, locale, inputs, ectx);
+    if (r.ask) return r.ask;
+    if (r.clarify) return r.clarify;
+    created = r.created!;
   } catch (e) {
     const body = (e instanceof OpenVanApiError ? e.body : null) as { message?: string; error?: string } | null;
-    return { content: [{ type: "text" as const, text: `The trip could not be planned: ${body?.message ?? body?.error ?? "error"}. Add a country to an ambiguous place name.` }], isError: true };
+    const reason = String(body?.message ?? body?.error ?? "error").replace(/\.$/, "");
+    const hint = /another country/.test(reason) ? "" : " Add a country to an ambiguous place name.";
+    return { content: [{ type: "text" as const, text: `The trip could not be planned: ${reason}.${hint}` }], isError: true };
   }
   const roadbookUrl = `${SITE}${created.url}`;
 
@@ -347,10 +449,22 @@ export async function planRoadTrip(args: Args) {
     const bad = g.items.filter((i) => i.s === "bad" || i.s === "warn");
     if (bad.length) lines.push(`${g.id}: ${bad.map((i) => i.t).join("; ")}`);
   }
-  lines.push("", `Full roadbook (map, day by day, edit and share): ${roadbookUrl}`, "Estimates; visa data is reference only — verify with the consulate.");
+  const mapUrl = `${SITE}/api/roadbook/${created.code}/map.png?locale=${locale}`;
+  const gpxUrl = `${SITE}/api/roadbook/${created.code}/route.gpx?locale=${locale}`;
+  lines.push(
+    "",
+    `Full roadbook (map, day by day, edit and share): ${roadbookUrl}`,
+    `Route map (PNG): ${mapUrl}`,
+    `GPX for a navigator: ${gpxUrl}`,
+    "Estimates; visa data is reference only — verify with the consulate."
+  );
+  const map = await routeMapImage(created.code, locale);
 
   return {
-    content: [{ type: "text" as const, text: lines.join("\n") + ATTRIBUTION_FOOTER }],
+    content: [
+      ...(map ? [{ type: "image" as const, data: map, mimeType: "image/png" }] : []),
+      { type: "text" as const, text: lines.join("\n") + ATTRIBUTION_FOOTER },
+    ],
     structuredContent: {
       mode: "trip",
       title: created.points.map((p) => p.name).join(" → "),

@@ -123,7 +123,7 @@ function unitOf(c: FuelCountry, fuelType: string): string {
   return c.units?.[fuelType] ?? c.unit;
 }
 
-const FUEL_TYPES = [
+export const FUEL_TYPES = [
   "gasoline_regular",
   "gasoline",
   "gasoline_premium",
@@ -139,7 +139,7 @@ const FUEL_TYPES = [
 
 type FuelType = (typeof FUEL_TYPES)[number];
 
-const FUEL_TYPE_LABELS: Record<FuelType, string> = {
+export const FUEL_TYPE_LABELS: Record<FuelType, string> = {
   gasoline_regular: "Gasoline regular",
   gasoline: "Gasoline",
   gasoline_premium: "Gasoline premium",
@@ -205,7 +205,7 @@ function toEurPerLiter(priceEur: number, unit: string): number {
   return priceEur / LITERS_PER_UNIT[unit];
 }
 
-async function fetchFuelAndRates() {
+export async function fetchFuelAndRates() {
   const [fuelRaw, ratesRaw] = await Promise.all([
     apiGet("/api/fuel/prices"),
     apiGet("/api/currency/rates"),
@@ -665,7 +665,7 @@ export async function compareFuelPrices({
  * «Балканы», «Западная Европа» (журнал MCP, 29.11–01.12.2026) и получали всю Европу.
  * Европа — по UN M49, Балканы и Скандинавия — по обиходному смыслу.
  */
-const SUBREGIONS: Record<string, string[]> = {
+export const SUBREGIONS: Record<string, string[]> = {
   western_europe: ["AT", "BE", "FR", "DE", "LI", "LU", "MC", "NL", "CH"],
   northern_europe: ["DK", "EE", "FI", "IS", "IE", "LV", "LT", "NO", "SE", "GB"],
   southern_europe: ["AL", "AD", "BA", "HR", "GR", "IT", "MT", "ME", "MK", "PT", "SM", "RS", "SI", "ES", "XK"],
@@ -675,7 +675,7 @@ const SUBREGIONS: Record<string, string[]> = {
   scandinavia: ["DK", "NO", "SE", "FI", "IS"],
 };
 
-const REGIONS = [
+export const REGIONS = [
   "europe", "asia", "africa", "north_america", "south_america", "oceania", "world",
   "western_europe", "northern_europe", "southern_europe", "eastern_europe", "central_europe",
   "balkans", "scandinavia",
@@ -707,14 +707,14 @@ export const findCheapestFuelInput = {
  * Регионы API топлива мельче наших (middle_east, east_asia, latam, caribbean, cis…): без сопоставления
  * asia и south_america всегда отвечали «нет данных» (журнал MCP, 01.12.2026). Из cis в Азию — все, кроме RU и BY.
  */
-const FUEL_REGIONS: Record<string, string[]> = {
+export const FUEL_REGIONS: Record<string, string[]> = {
   asia: ["asia", "middle_east", "east_asia", "south_asia", "southeast_asia", "central_asia"],
   south_america: ["south_america", "latam"],
   north_america: ["north_america", "central_america", "caribbean"],
 };
-const ASIAN_CIS = new Set(["AM", "AZ", "GE", "KG", "KZ", "TJ", "UZ"]);
+export const ASIAN_CIS = new Set(["AM", "AZ", "GE", "KG", "KZ", "TJ", "UZ"]);
 
-function inFuelRegion(region: string, c: z.infer<typeof FuelCountrySchema>): boolean {
+export function inFuelRegion(region: string, c: z.infer<typeof FuelCountrySchema>): boolean {
   if (region === "world") return true;
   if (SUBREGIONS[region]) return SUBREGIONS[region].includes(c.country_code.toUpperCase());
   if (region === "asia" && c.region === "cis" && ASIAN_CIS.has(c.country_code)) return true;

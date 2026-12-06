@@ -248,10 +248,12 @@ export async function getLicensePlateImage({
   country,
   number,
   region,
+  locale,
 }: {
   country: string;
   number: string;
   region?: string;
+  locale?: string;
 }) {
   const base = new URL(`/api/plates/${country.toLowerCase()}/`, BASE_URL);
   const query = new URLSearchParams({ number, source: SOURCE_TAG });
@@ -285,6 +287,7 @@ export async function getLicensePlateImage({
       plate: [number, region].filter(Boolean).join(" "),
       svg: svgUrl,
       png: pngUrl,
+      url: `${BASE_URL}/${locale ?? "en"}/license-plates`,
       source: "OpenVan.camp (CC BY 4.0)",
     },
   };

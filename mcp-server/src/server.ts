@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/server";
+import { CLIENT_CAPABILITIES_META_KEY, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ToolAnnotations } from "@modelcontextprotocol/server";
 
@@ -73,8 +73,10 @@ import { getBitingInsects, getBitingInsectsInput } from "./tools/bites.js";
 import { getPowerPlugs, getPowerPlugsInput } from "./tools/electricity.js";
 import { findFerries, findFerriesInput, getFerrySchedule, getFerryScheduleInput } from "./tools/ferries.js";
 import { getCustomsRules, getCustomsRulesInput } from "./tools/customs.js";
-import { getRoadbookBuildStatus, planRoadTrip, planRoadTripInput, roadbookBuildStatusInput } from "./tools/trip.js";
+import { type ElicitContext, getRoadbookBuildStatus, planRoadTrip, planRoadTripInput, roadbookBuildStatusInput } from "./tools/trip.js";
 import { registerWidgets, toolUiMeta, WIDGETS } from "./ui/widgets.js";
+import { SITE } from "./ui/bridge.js";
+import { registerReferenceResources } from "./resources.js";
 import { countryBriefInput, getCountryBrief } from "./tools/brief.js";
 
 // Все 25 tools — read-only HTTP GET к openvan.camp. Ни один не меняет состояние,
@@ -139,11 +141,34 @@ function withAttribution<A extends any[], R>(handler: (...args: A) => Promise<R>
     // ответе рисовать нечего: nodata — и она покажет текст, а не застрянет на заглушке.
     if (!r.structuredContent) r.structuredContent = { nodata: true, message: r.content.find((c) => c.type === "text")?.text ?? "" };
     const last = [...r.content].reverse().find((c) => c.type === "text" && typeof c.text === "string");
+    const page = pageLink(r.structuredContent.url);
+    if (last && page && !last.text!.includes(String(r.structuredContent.url))) {
+      last.text += `\n\n${PAGE_LABEL[locale ?? "en"] ?? PAGE_LABEL.en}: ${page}`;
+    }
     if (last && !last.text!.includes("OpenVan.camp (CC BY 4.0)")) {
       last.text += ATTRIBUTION_FOOTER;
     }
     return result;
   };
+}
+
+/**
+ * Ссылка на страницу сайта в тексте ответа. Карточка ведёт на сайт сама, но клиент без
+ * карточек (и пересказ модели) видит только текст — там ссылки на страницу не было у
+ * 20 инструментов из 33. URL берём из structuredContent.url, метку utm — только в тексте:
+ * карточке нужна чистая ссылка.
+ */
+const PAGE_LABEL: Record<string, string> = {
+  en: "On OpenVan.camp", ru: "На OpenVan.camp", de: "Auf OpenVan.camp", fr: "Sur OpenVan.camp",
+  es: "En OpenVan.camp", pt: "No OpenVan.camp", tr: "OpenVan.camp'te",
+};
+
+function pageLink(url: unknown): string | null {
+  if (typeof url !== "string" || !url.startsWith(`${SITE}/`)) return null;
+  if (url.startsWith(`${SITE}/api/`)) return null;
+  const u = new URL(url);
+  if (!u.searchParams.has("utm_source")) u.searchParams.set("utm_source", "mcp");
+  return u.toString();
 }
 
 /**
@@ -156,7 +181,23 @@ function noData(message: string, locale?: string) {
   return { content: [{ type: "text" as const, text: message }], structuredContent: { nodata: true, message, ...(locale ? { locale } : {}) } };
 }
 
-/** Схема ответа: у всех инструментов объект с произвольными полями (форму описывает карточка). */
+/**
+ * Может ли клиент ответить на вопрос человеку (elicitation). Ревизия 2026-07-28 присылает
+ * возможности клиента в каждом запросе; 2025-я — при initialize, а это видно только в
+ * stdio: на хостинге каждый 2025-запрос обслуживает новый сервер, спросить там некому.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function elicitContext(server: McpServer, ctx: any): ElicitContext {
+  const caps = (ctx?.mcpReq?.envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities()) as { elicitation?: { form?: unknown } } | undefined;
+  const elicitation = caps?.elicitation;
+  return {
+    canElicit: !!elicitation && (elicitation.form !== undefined || Object.keys(elicitation).length === 0),
+    inputResponses: ctx?.mcpReq?.inputResponses,
+    requestState: typeof ctx?.mcpReq?.requestState === "function" ? (ctx.mcpReq.requestState() as string | undefined) : undefined,
+  };
+}
+
+/** Схема ответа: у всех инструментов/** Схема ответа: у всех инструментов объект с произвольными полями (форму описывает карточка). */
 const LOOSE_OUTPUT = z.object({}).passthrough();
 
 /** Подсказки модели на весь коннектор (InitializeResult.instructions). */
@@ -168,6 +209,8 @@ const INSTRUCTIONS = [
   "Biting insects (get_biting_insects): a season that is not studied, or a group not confirmed at a place, means OpenVan.camp has no data there, not that there are no insects. Levels are the usual season from past years, not a forecast for this year: say \"usually\" / \"can be\", never promise a calm or a bad month.",
   "A 'no data' answer means OpenVan.camp has no data for it, not that nothing applies: never tell the user a border is open, a road is free or a date has no holidays because data is missing.",
   "Prices in the cards are converted with fresh exchange rates; quote them as approximate and give the source link.",
+  "Reference lists are available as resources: openvan://reference/fuel-types, openvan://reference/fuel-regions, openvan://reference/countries and openvan://reference/currency-rates.",
+  "Each answer ends with a link to the matching openvan.camp page; give it to the user as the source.",
 ].join("\n");
 
 /**
@@ -296,7 +339,8 @@ export function createServer(host: HostKind = "other"): McpServer {
       annotations: CREATES_ROADBOOK,
       _meta: toolUiMeta(WIDGETS.trip, "Planning the trip…", "Trip summary ready", true),
     },
-    withAttribution(planRoadTrip)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    withAttribution((args: Parameters<typeof planRoadTrip>[0], ctx: any) => planRoadTrip(args, elicitContext(server, ctx)))
   );
 
   // Справка по стране — второй по частоте живой вопрос («что стоит знать про Испанию»).
@@ -736,6 +780,8 @@ export function createServer(host: HostKind = "other"): McpServer {
 
   // Интерактивные карточки (MCP Apps) для погоды и событий
   registerWidgets(server, host);
+  // Справочники (виды топлива, регионы, страны, курсы) — ресурсы, а не инструменты.
+  registerReferenceResources(server);
   // Карточки — расширение MCP Apps. В протоколе 2026-07-28 сервер объявляет расширения в
   // capabilities.extensions (ответ server/discover и initialize); клиент, не увидевший его там,
   // вправе считать карточки неподдержанными и показать только текст.

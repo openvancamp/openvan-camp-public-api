@@ -2,6 +2,21 @@
 
 ## 2026-12-06
 
+### Added — MCP v0.15.0
+- `plan_road_trip` returns a PNG map of the route inline (it shows in any chat client, not only where the interactive
+  cards work) and links to the map and to a GPX file of the route for a navigator.
+- `plan_road_trip` asks which place is meant when a name is shared by large cities in several countries
+  (Valencia: Spain or Venezuela), through MCP elicitation when the client supports it; otherwise it answers with the
+  candidates so the assistant can ask. Another place of the same trip settles the country without a question
+  (Valencia + Madrid = Spain). A place with a region after a comma that is found only in another country
+  ("Санкт-Петербург, Флорида") is reported as not found instead of being placed in the wrong country.
+- Every answer ends with a link to the matching page on openvan.camp (fuel prices of the country, visa pair,
+  food prices, license plates…).
+- Reference lists as MCP resources (`resources/list`, `resources/read`): `openvan://reference/fuel-types`,
+  `openvan://reference/fuel-regions`, `openvan://reference/countries`, `openvan://reference/currency-rates`.
+- API: `POST /api/roadbook/from-places` takes `ambiguity: "ask"` (409 with candidates).
+- README: the licenses are stated separately — code MIT, data CC BY 4.0.
+
 ### Fixed — MCP v0.14.7
 - The hosted server (`mcp.openvan.camp`) accepts more argument names that agents guess (MCP log 29.11–04.12);
   before, such calls failed with an input validation error.

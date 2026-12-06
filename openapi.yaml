@@ -1015,6 +1015,17 @@ paths:
                       type: string
                       description: ISO 4217 code for the budget.
                       example: EUR
+                ambiguity:
+                  type: string
+                  enum:
+                  - ask
+                  - first
+                  default: first
+                  description: With ask, a place name shared by large cities in several countries (Valencia)
+                    returns 409 with candidates instead of the most populous one, unless another place
+                    of the trip settles the country; a place with a region after a comma that resolves
+                    to another country returns 422. Pass the chosen candidate's query ("Valencia, Spain")
+                    in places and repeat.
       responses:
         '200':
           description: Existing roadbook with the same answers
@@ -1031,6 +1042,29 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
           description: Validation error, or a place could not be found (error=geocode, failed=<place>)
+        '409':
+          description: 'Ambiguous place (ambiguity=ask): candidates to ask the user about.'
+          content:
+            application/json:
+              example:
+                error: ambiguous
+                message: Several places are called Valencia
+                failed: Valencia
+                candidates:
+                - name: Valencia
+                  country_code: VE
+                  country: Venezuela
+                  population: 1619470
+                  lat: 10.16153
+                  lng: -68.00044
+                  query: Valencia, Venezuela
+                - name: Valencia
+                  country_code: ES
+                  country: Spain
+                  population: 824340
+                  lat: 39.47391
+                  lng: -0.37966
+                  query: Valencia, Spain
   /api/roadbook/{code}/status:
     get:
       tags:

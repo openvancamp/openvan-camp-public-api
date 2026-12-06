@@ -78,7 +78,7 @@ type FiresResponse = {
   fires: Array<{ lat: number; lng: number; frp: number; seen_at: string; confidence: string; repeat?: boolean }>;
 };
 
-export async function getActiveFires({ bbox }: { bbox: string }) {
+export async function getActiveFires({ bbox, locale }: { bbox: string; locale?: string }) {
   let data: FiresResponse;
   try {
     data = await apiGet<FiresResponse>("/api/hazards/fires", { bbox });
@@ -105,6 +105,8 @@ export async function getActiveFires({ bbox }: { bbox: string }) {
     likely,
     top: top.slice(0, 8).map((f) => ({ lat: f.lat, lng: f.lng, frp: f.frp, seen_at: f.seen_at, repeat: !!f.repeat })),
     center: [Math.round(((w + e) / 2) * 1000) / 1000, Math.round(((s + n) / 2) * 1000) / 1000],
+    // Своей страницы пожаров нет — роудбук показывает их у маршрута.
+    url: `${SITE}/${locale ?? "en"}/roadbook`,
     source: "NASA FIRMS via OpenVan.camp (CC BY 4.0)",
   };
   return {
