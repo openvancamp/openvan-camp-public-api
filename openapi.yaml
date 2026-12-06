@@ -1305,9 +1305,12 @@ paths:
       - Travel Hazards
       operationId: getActiveFires
       summary: Get active fires in a bounding box
-      description: 'NASA FIRMS VIIRS satellite fire detections (NOAA-20, Suomi NPP) for the last 48 hours,
-        low-confidence points excluded. `frp` is fire radiative power in MW: single digits — a small fire
-        or a flare, tens and hundreds — a real wildfire. Box up to 10°×10°. Rate limit 30 requests/minute.'
+      description: 'NASA FIRMS VIIRS satellite fire detections (NOAA-20, NOAA-21) for the last 48 hours,
+        low-confidence points excluded. Persistent heat sources (factories, refineries, gas flares, offshore
+        platforms: the same spot on 6+ days over two weeks of the last 30) are left out. `repeat: true`
+        — fire seen at the same spot again in a pass at least 6 hours apart, both times at 3 MW or more:
+        a likely wildfire; `repeat: false` — a one-off detection, usually field or slash burning. `frp`
+        is fire radiative power in MW. Box up to 10°×10°. Rate limit 30 requests/minute.'
       parameters:
       - name: bbox
         in: query
@@ -3914,6 +3917,11 @@ components:
               confidence:
                 type: string
                 description: n = nominal, h = high.
+              repeat:
+                type: boolean
+                description: 'Fire seen at this spot (~2 km) again in a pass at least 6 hours apart, both
+                  times at 3 MW or more: a likely wildfire. false — a one-off detection, usually field
+                  or slash burning, or a fire that has just started.'
         upstream:
           type: array
           description: Primary sources of the dataset and their licenses.
