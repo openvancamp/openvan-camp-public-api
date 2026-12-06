@@ -141,8 +141,22 @@ function withAttribution<A extends any[], R>(handler: (...args: A) => Promise<R>
     // ответе рисовать нечего: nodata — и она покажет текст, а не застрянет на заглушке.
     if (!r.structuredContent) r.structuredContent = { nodata: true, message: r.content.find((c) => c.type === "text")?.text ?? "" };
     const last = [...r.content].reverse().find((c) => c.type === "text" && typeof c.text === "string");
-    const page = pageLink(r.structuredContent.url);
-    if (last && page && !last.text!.includes(String(r.structuredContent.url))) {
+    // Часть инструментов собирает адрес страницы без языка (/en/…), а язык разговора знает только обёртка.
+    // Переписываем все такие адреса — и в тексте, и в данных карточки (вложенные ссылки тоже).
+    let sc = r.structuredContent;
+    if (locale && locale !== "en" && LOCALES.has(locale)) {
+      const from = `${SITE}/en/`;
+      const to = `${SITE}/${locale}/`;
+      for (const c of r.content) {
+        if (c.type === "text" && typeof c.text === "string") c.text = c.text.split(from).join(to);
+      }
+      const json = JSON.stringify(sc);
+      if (json.includes(from)) sc = r.structuredContent = JSON.parse(json.split(from).join(to));
+      // Сами страницы лежат и под /en (/en/vansky/…), но под /{locale} — на языке человека.
+      if (typeof sc.url === "string" && sc.url === `${SITE}/en`) sc.url = `${SITE}/${locale}`;
+    }
+    const page = pageLink(sc.url);
+    if (last && page && !last.text!.includes(String(sc.url))) {
       last.text += `\n\n${PAGE_LABEL[locale ?? "en"] ?? PAGE_LABEL.en}: ${page}`;
     }
     if (last && !last.text!.includes("OpenVan.camp (CC BY 4.0)")) {
@@ -187,11 +201,28 @@ function noData(message: string, locale?: string) {
  * stdio: на хостинге каждый 2025-запрос обслуживает новый сервер, спросить там некому.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+/** Сколько ждать ответа человека на уточняющий вопрос: дальше — список вариантов модели. */
+const ELICIT_WAIT_MS = 25_000;
+
 function elicitContext(server: McpServer, ctx: any): ElicitContext {
   const caps = (ctx?.mcpReq?.envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? server.server.getClientCapabilities()) as { elicitation?: { form?: unknown } } | undefined;
   const elicitation = caps?.elicitation;
+  const canElicit = !!elicitation && (elicitation.form !== undefined || Object.keys(elicitation).length === 0);
+  // Соединение 2025-го года (нет конверта) — спрашиваем сами, с потолком ожидания: шим SDK ждёт ответа
+  // человека до 10 минут, а клиент рвёт вызов через 60 с (Claude Code) — вызов падал ошибкой.
+  const legacy = ctx?.mcpReq?.envelope?.[CLIENT_CAPABILITIES_META_KEY] === undefined;
+  const ask = canElicit && legacy && typeof ctx?.mcpReq?.elicitInput === "function"
+    ? async (message: string, requestedSchema: Record<string, unknown>): Promise<Record<string, unknown> | undefined> => {
+        const r = (await ctx.mcpReq.elicitInput(
+          { mode: "form", message, requestedSchema },
+          { timeout: ELICIT_WAIT_MS, relatedRequestId: ctx.mcpReq.id }
+        )) as { action?: string; content?: Record<string, unknown> };
+        return r?.action === "accept" ? r.content : undefined;
+      }
+    : undefined;
   return {
-    canElicit: !!elicitation && (elicitation.form !== undefined || Object.keys(elicitation).length === 0),
+    canElicit: canElicit && !legacy,
+    ask,
     inputResponses: ctx?.mcpReq?.inputResponses,
     requestState: typeof ctx?.mcpReq?.requestState === "function" ? (ctx.mcpReq.requestState() as string | undefined) : undefined,
   };

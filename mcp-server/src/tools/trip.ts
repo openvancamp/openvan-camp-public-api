@@ -231,7 +231,13 @@ async function routeMapImage(code: string, locale: string): Promise<string | nul
 }
 
 /** Что нужно plan_road_trip, чтобы спросить человека (elicitation), а не угадывать место. */
-export type ElicitContext = { canElicit: boolean; inputResponses?: Record<string, unknown>; requestState?: string };
+export type ElicitContext = {
+  canElicit: boolean;
+  /** Спросить человека прямо сейчас (соединения 2025-го года); undefined — не ответил, отказался или истекло время. */
+  ask?: (message: string, requestedSchema: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>;
+  inputResponses?: Record<string, unknown>;
+  requestState?: string;
+};
 
 type Candidate = { name: string; country_code: string; country: string; population: number; query: string };
 
@@ -263,6 +269,7 @@ function parseAnswers(state: string | undefined): Record<string, string> {
 async function createWithClarification(args: Args, locale: string, inputs: Record<string, unknown>, ectx?: ElicitContext) {
   const places = [...args.waypoints];
   const answers = parseAnswers(ectx?.requestState);
+  const asked = new Set<string>();
   for (let round = 0; ; round++) {
     try {
       return { created: await createRoadbook(args, locale, inputs, places, true) };
@@ -280,6 +287,22 @@ async function createWithClarification(args: Args, locale: string, inputs: Recor
         continue;
       }
       const list = body.candidates.map((c) => `${c.name}, ${c.country}`).join("; ");
+      if (index >= 0 && ectx?.ask && !asked.has(key)) {
+        asked.add(key);
+        const message = (ASK_TEXT[locale] ?? ASK_TEXT.en)(body.failed ?? "");
+        const reply = await ectx
+          .ask(message, { type: "object", properties: { place: { type: "string", enum: queries, description: list } }, required: ["place"] })
+          .catch((err) => {
+            console.error(`[plan_road_trip] elicitation: ${err instanceof Error ? err.message : String(err)}`);
+            return undefined;
+          });
+        const picked = String(reply?.place ?? "");
+        if (queries.includes(picked)) {
+          places[index] = picked;
+          answers[key] = picked;
+          continue;
+        }
+      }
       if (index >= 0 && ectx?.canElicit && view.kind === "missing") {
         const message = (ASK_TEXT[locale] ?? ASK_TEXT.en)(body.failed ?? "");
         return {

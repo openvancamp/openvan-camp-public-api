@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.openvancamp/openvan-travel",
   "description": "Vanlife & RV travel: roadbooks with map and GPX, fuel, tolls, ferries, visas, weather. 33 tools",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "repository": {
     "url": "https://github.com/openvancamp/openvan-camp-public-api",
     "source": "github"
@@ -12,7 +12,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@openvancamp/mcp-server",
-      "version": "0.15.0",
+      "version": "0.15.1",
       "transport": {
         "type": "stdio"
       }

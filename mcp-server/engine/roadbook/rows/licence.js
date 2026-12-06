@@ -8,6 +8,8 @@
 export const EU27 = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT',
     'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE']);
 
+const uniqNames = list => [...new Set(list)];
+
 /** Конвенции страны: ['1949'], ['1968'], оба или [] — не участвует ни в одной. */
 export function conventionsOf(licence, cc) {
     return licence?.countries?.[cc] || [];
@@ -50,7 +52,10 @@ export function licenceCheck(licence, ccs, fmt) {
         return { id: 'idp', s: 'warn', c: [], t: fmt.t('check_idp_mixed', { a: a.join(', '), b: b.join(', ') }) };
     }
     if (a.length || b.length) {
-        return { id: 'idp', s: 'ok', c: [], t: fmt.t(a.length ? 'check_idp_1949' : 'check_idp_1968', { countries: (a.length ? a : b).join(', ') }) };
+        // Нужный образец признают и страны обеих конвенций: Германия (только 1968) + Австрия и
+        // Италия (обе) — МВУ 1968 года годится во всех трёх, а не «только в Германии».
+        const both = ccs.filter(cc => conventionsOf(licence, cc).length === 2).map(cc => fmt.countryName(cc));
+        return { id: 'idp', s: 'ok', c: [], t: fmt.t(a.length ? 'check_idp_1949' : 'check_idp_1968', { countries: uniqNames([...(a.length ? a : b), ...both]).join(', ') }) };
     }
 
     return null;

@@ -1748,10 +1748,19 @@ export function buildPlan(payload, inputs, visa, env) {
         docs.unshift({ id: 'visa-schengen', t: fmt.t('check_doc_visa', { country: fmt.t('plan_zone_schengen') }), c: uniq(schengenVisa.map(c => c.cc)), s: 'warn' });
     }
     // Не теряем обязательные условия безвиза в подготовке к поездке.
+    // Одинаковое условие у нескольких стран (шенгенская виза C у Германии, Австрии, Италии) —
+    // один пункт со всеми странами, а не три одинаковые строки.
+    const entryNotes = new Map();
     for (const cc of allCc) {
-        const notes = uniq(cards.filter(c => c.cc === cc).flatMap(c => c.rows[0].entryNotes || []));
-        notes.forEach((note, n) => docs.push({ id: `entry-note-${cc}-${n}`, t: note, c: [cc], s: 'warn' }));
+        uniq(cards.filter(c => c.cc === cc).flatMap(c => c.rows[0].entryNotes || [])).forEach((note, n) => {
+            if (entryNotes.has(note)) {
+                entryNotes.get(note).c.push(cc);
+            } else {
+                entryNotes.set(note, { id: `entry-note-${cc}-${n}`, t: note, c: [cc], s: 'warn' });
+            }
+        });
     }
+    entryNotes.forEach(item => docs.push(item));
     if (allCc.includes('TR') && inputs.plates !== 'TR') {
         docs.push({ id: 'turkey-vehicle', t: fmt.t('car_turkey_eligibility'), c: ['TR'], s: 'warn' });
     }

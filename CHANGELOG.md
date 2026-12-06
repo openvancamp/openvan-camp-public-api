@@ -2,6 +2,19 @@
 
 ## 2026-12-06
 
+### Fixed — MCP v0.15.1
+- `plan_road_trip`: the other places of a trip settle an ambiguous name without a question also when every place is
+  ambiguous or far away (Valencia + Barcelona, Valencia + Lyon = Spain; Tripoli + Beirut = Lebanon).
+- `plan_road_trip`: a place with a region of another country after a comma is now found there
+  ("Санкт-Петербург, Флорида" = St. Petersburg, FL) instead of being reported as not found.
+- `plan_road_trip`: on 2025-era connections the question about an ambiguous place waits at most 25 s; then the
+  answer lists the candidates (before, the call hung until the client timed out).
+- `plan_road_trip`: one checklist item for an entry condition shared by several countries (Schengen visa C was listed
+  once per country); the 1968 driving permit lists every country on the route that accepts it.
+- Links in answers and cards follow `locale` in every tool (`/ru/…`, not `/en/…`).
+- Fuel tools: country names in the answer language (no abbreviations such as "Bih"); XN = Northern Cyprus,
+  KU = Iraqi Kurdistan.
+
 ### Added — MCP v0.15.0
 - `plan_road_trip` returns a PNG map of the route inline (it shows in any chat client, not only where the interactive
   cards work) and links to the map and to a GPX file of the route for a navigator.

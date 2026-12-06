@@ -205,12 +205,37 @@ function toEurPerLiter(priceEur: number, unit: string): number {
   return priceEur / LITERS_PER_UNIT[unit];
 }
 
-export async function fetchFuelAndRates() {
+/**
+ * Названия стран в списке цен — на языке ответа. В данных сайта встречаются сокращения («Bih», «UAE»),
+ * а XN (Северный Кипр) и KU (Иракский Курдистан) — наши коды отдельных рынков топлива, у ICU их нет.
+ */
+const OWN_REGIONS: Record<string, Record<string, string>> = {
+  XN: { en: "Northern Cyprus", ru: "Северный Кипр", de: "Nordzypern", fr: "Chypre du Nord", es: "Chipre del Norte", pt: "Chipre do Norte", tr: "Kuzey Kıbrıs" },
+  KU: { en: "Iraqi Kurdistan", ru: "Иракский Курдистан", de: "Irakisch-Kurdistan", fr: "Kurdistan irakien", es: "Kurdistán iraquí", pt: "Curdistão iraquiano", tr: "Irak Kürdistanı" },
+  XK: { en: "Kosovo", ru: "Косово", de: "Kosovo", fr: "Kosovo", es: "Kosovo", pt: "Kosovo", tr: "Kosova" },
+};
+
+export function fuelCountryName(code: string, fallback: string, locale = "en"): string {
+  const own = OWN_REGIONS[code.toUpperCase()];
+  if (own) return own[locale] ?? own.en;
+  try {
+    const name = new Intl.DisplayNames([locale], { type: "region" }).of(code.toUpperCase());
+    if (name && name.toUpperCase() !== code.toUpperCase()) return name;
+  } catch {
+    // нестандартный код — оставляем название из данных
+  }
+  return fallback;
+}
+
+export async function fetchFuelAndRates(locale = "en") {
   const [fuelRaw, ratesRaw] = await Promise.all([
     apiGet("/api/fuel/prices"),
     apiGet("/api/currency/rates"),
   ]);
   const fuel = FuelResponseSchema.parse(fuelRaw);
+  for (const c of Object.values(fuel.data)) {
+    c.country_name = fuelCountryName(c.country_code, c.country_name, locale);
+  }
   const rates = RatesResponseSchema.safeParse(ratesRaw);
   return {
     fuel,
@@ -295,6 +320,7 @@ export async function getFuelPrices({
     const ratesRaw = RatesResponseSchema.safeParse(await apiGet("/api/currency/rates"));
     const rates = ratesRaw.success ? ratesRaw.data.rates : {};
     const entry = one?.data[upper];
+    if (entry) entry.country_name = entry.country_name_localized ?? fuelCountryName(entry.country_code, entry.country_name, locale ?? "en");
     if (!entry) {
       return {
         content: [
@@ -337,7 +363,7 @@ export async function getFuelPrices({
     };
   }
 
-  const { fuel, rates } = await fetchFuelAndRates();
+  const { fuel, rates } = await fetchFuelAndRates(locale);
   const perLiter = (c: FuelCountry, ft: string) => finite(toEurPerLiter(toEur(c.prices?.[ft], currencyOf(c, ft), rates), unitOf(c, ft)));
   const overview = Object.values(fuel.data)
     .slice(0, 20)
@@ -397,6 +423,7 @@ async function getRegionFuelPrices({
   const entry = Object.values(fuel.data).sort(
     (a, b) => (b.subdivisions?.[0]?.match?.score ?? 0) - (a.subdivisions?.[0]?.match?.score ?? 0)
   )[0];
+  if (entry) entry.country_name = entry.country_name_localized ?? fuelCountryName(entry.country_code, entry.country_name, locale ?? "en");
   const regions = entry?.subdivisions ?? [];
   if (!entry || regions.length === 0) {
     return { content: [{ type: "text" as const, text: `No region with fuel prices matches "${region}".` }], isError: true };
@@ -555,11 +582,13 @@ export const compareFuelPricesInput = {
 export async function compareFuelPrices({
   country_codes,
   fuel_type,
+  locale,
 }: {
   country_codes: string[];
   fuel_type: FuelType;
+  locale?: string;
 }) {
-  const { fuel, rates, ratesUpdatedAt } = await fetchFuelAndRates();
+  const { fuel, rates, ratesUpdatedAt } = await fetchFuelAndRates(locale);
 
   type Row = {
     c: FuelCountry;
@@ -726,14 +755,16 @@ export async function findCheapestFuel({
   fuel_type,
   limit,
   order = "cheapest",
+  locale,
 }: {
   region: (typeof REGIONS)[number];
   fuel_type: FuelType;
   limit: number;
+  locale?: string;
   order?: "cheapest" | "most_expensive";
 }) {
   const priciest = order === "most_expensive";
-  const { fuel, rates, ratesUpdatedAt } = await fetchFuelAndRates();
+  const { fuel, rates, ratesUpdatedAt } = await fetchFuelAndRates(locale);
 
   const rows = Object.values(fuel.data)
     .filter((c) => inFuelRegion(region, c))
