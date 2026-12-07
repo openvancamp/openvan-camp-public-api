@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-07
+
+### Fixed — MCP v0.15.2
+- `get_event`: a slug without the year (`cmt-stuttgart`) returns the nearest upcoming edition (or the only one), and
+  the event page URL works as a slug. When nothing matches, the answer lists up to 5 similar events to call again.
+  The schema example is a real slug (`caravan-salon-duesseldorf-2027`).
+- `get_event`: 429 and 5xx from the API are reported as "retry in a minute", not as "event not found".
+- `plan_road_trip`: "City, Region, Country" is found ("Санкт-Петербург, Флорида, США" = St. Petersburg, FL);
+  before, a country after the region made the place "not found".
+- API: `GET /api/event/{slug}` adds `matched_from` when it answered for a slug without the year; its 404 carries
+  `suggestions`.
+
 ## 2026-12-06
 
 ### Fixed — MCP v0.15.1

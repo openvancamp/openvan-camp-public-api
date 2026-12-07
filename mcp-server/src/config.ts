@@ -1,4 +1,4 @@
-export const VERSION = "0.15.1";
+export const VERSION = "0.15.2";
 
 export const BASE_URL = process.env.OPENVAN_API_URL ?? "https://openvan.camp";
 
