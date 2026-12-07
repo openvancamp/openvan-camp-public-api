@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiGet } from "../client.js";
+import { apiGet, OpenVanApiError } from "../client.js";
 import { SITE } from "../ui/bridge.js";
 import { cardImage } from "../ui/widgets.js";
 
@@ -138,14 +138,24 @@ function formatWhen(start?: string | null, end?: string | null): string {
 // ------------------------------------------------------------------
 
 export const getEventInput = {
-  slug: z.string().describe("Event slug, e.g. caravan-salon-duesseldorf-2026."),
+  slug: z.string().describe("Event slug from list_events, e.g. caravan-salon-duesseldorf-2027. A slug without the year (cmt-stuttgart) or the event page URL also works."),
   locale: z
     .enum(["en", "ru", "de", "fr", "es", "pt", "tr"])
     .default("en")
     .describe("Language of the conversation with the user. Always pass it when the user writes in one of these languages."),
 };
 
-export async function getEvent({ slug, locale }: { slug: string; locale: string }) {
+/** Ссылка на страницу события вместо slug (журнал MCP, 25.11): «https://openvan.camp/en/event/outventure-berlin-2026». */
+function slugFromInput(value: string): string {
+  const v = value.trim();
+  const m = v.match(/\/event\/([^/?#]+)/);
+  return m ? decodeURIComponent(m[1]) : v;
+}
+
+type Suggestion = { slug: string; event_name: string; start_date?: string | null; status?: string };
+
+export async function getEvent({ slug: input, locale }: { slug: string; locale: string }) {
+  const slug = slugFromInput(input);
   try {
     const raw = await apiGet(`/api/event/${encodeURIComponent(slug)}`, { locale });
     const parsed = EventSchema.extend({
@@ -165,8 +175,10 @@ export async function getEvent({ slug, locale }: { slug: string; locale: string 
     }
 
     const e = parsed.data;
+    const matchedFrom = (raw as { matched_from?: string }).matched_from;
     const lines = [
       `${e.event_name}`,
+      matchedFrom ? `(No event "${matchedFrom}" — this is the matching edition, slug ${e.slug}.)` : null,
       `Type: ${e.event_type_label ?? e.event_type ?? "—"}`,
       `When: ${formatWhen(e.start_date, e.end_date)}`,
       `Where: ${[e.venue_name, e.city, e.country_code].filter(Boolean).join(", ")}`,
@@ -193,8 +205,15 @@ export async function getEvent({ slug, locale }: { slug: string; locale: string 
       },
     };
   } catch (err) {
+    // 429/5xx — общий текст «повторите позже» в withAttribution, а не «не найдено».
+    if (err instanceof OpenVanApiError && err.status !== 404) throw err;
+    // Не найдено: сайт присылает похожие события (slug из тех же слов, предстоящие первыми).
+    const suggestions = ((err instanceof OpenVanApiError ? (err.body as { suggestions?: Suggestion[] } | null)?.suggestions : null) ?? []).slice(0, 5);
+    const hint = suggestions.length
+      ? `\nSimilar events (call get_event with one of these slugs):\n${suggestions.map((e) => `- ${e.slug}: ${e.event_name}${e.start_date ? `, ${e.start_date}` : ""}${e.status ? ` (${e.status})` : ""}`).join("\n")}`
+      : "\nFind the slug with list_events (search by name, country or dates).";
     return {
-      content: [{ type: "text" as const, text: `Event "${slug}" not found.` }],
+      content: [{ type: "text" as const, text: `Event "${slug}" not found.${hint}` }],
       isError: true,
     };
   }
