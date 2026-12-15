@@ -25,7 +25,7 @@ const LOCALE = z.enum(["en", "ru", "de", "fr", "es", "pt", "tr"]);
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 
 /** Сколько ждём сборку маршрута; дольше — отдаём ссылку, повторный вызов заберёт готовое. */
-const BUILD_WAIT_MS = 45_000;
+const BUILD_WAIT_MS = 60_000;
 
 export const planRoadTripInput = {
   waypoints: z
@@ -397,7 +397,9 @@ export async function planRoadTrip(args: Args, ectx?: ElicitContext) {
     status = (await roadbookStatus(created.code).catch(() => ({ status }))).status;
   }
   if (status === "failed") {
-    return { content: [{ type: "text" as const, text: `No road route between these places (sea crossing, closed border or no road network). Roadbook: ${roadbookUrl}` }], isError: true };
+    // Куда легли названия: «нет дороги» почти всегда значит точку не в той стране (09.12: «Mora» → Камерун).
+    const where = created.points.map((p) => `${p.name} (${p.country_code ?? "?"})`).join(", ");
+    return { content: [{ type: "text" as const, text: `No road route between these places (sea crossing, closed border or no road network). Places were resolved as: ${where} — if one landed in the wrong country, add the country to its name and call plan_road_trip again. Roadbook: ${roadbookUrl}` }], isError: true };
   }
   if (status !== "ready") {
     return {

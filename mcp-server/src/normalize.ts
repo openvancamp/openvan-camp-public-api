@@ -206,6 +206,19 @@ export function normalizeArgAliases(tool: string, args: Record<string, unknown>)
   }
 }
 
+/**
+ * compare_fuel_prices с fuel_type «all» по одной стране (python-агент, 14.12.2026: IT) — это вопрос
+ * «все цены страны», на него отвечает get_fuel_prices. Для нескольких стран «all» не трогаем:
+ * сравнение идёт по одному виду, и отказ со списком видов честнее, чем молча подставить дизель.
+ */
+function allFuelsOfOneCountry(params: { name: string; arguments: Record<string, unknown> }): void {
+  const a = params.arguments;
+  if (params.name !== "compare_fuel_prices" || typeof a.fuel_type !== "string" || !/^(all|any|all_types|all_fuels|every)$/.test(a.fuel_type)) return;
+  if (!Array.isArray(a.country_codes) || a.country_codes.length !== 1 || typeof a.country_codes[0] !== "string") return;
+  params.name = "get_fuel_prices";
+  params.arguments = { country_code: a.country_codes[0], ...(typeof a.locale === "string" ? { locale: a.locale } : {}), ...(typeof a.currency === "string" ? { currency: a.currency } : {}) };
+}
+
 /** Применить к телу запроса (одиночный JSON-RPC или пачка) до того, как SDK проверит схему. */
 export function normalizeToolCallBody(body: unknown): void {
   for (const message of Array.isArray(body) ? body : [body]) {
@@ -215,6 +228,7 @@ export function normalizeToolCallBody(body: unknown): void {
     if (args && typeof args === "object" && !Array.isArray(args)) {
       normalizeArgAliases(m.params.name, args as Record<string, unknown>);
       normalizeCountryArgs(m.params.name, args as Record<string, unknown>);
+      allFuelsOfOneCountry(m.params as { name: string; arguments: Record<string, unknown> });
     }
   }
 }

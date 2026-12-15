@@ -275,9 +275,11 @@ export function buildPlan(payload, inputs, visa, env) {
     // Где городов от 20 тыс. у дороги нет на сотни километров (Исландия, Патагония, Лофотены),
     // ночёвка называлась «км 367». Тогда её имя — названная точка маршрута рядом (её выбрал
     // человек или редакция), а нет и её — кемпинг со своим именем у дороги.
-    const waypointsNamed = (route.waypoints || []).map((w, i) => ({ name: (route.points || [])[i], lat: w[1], lng: w[0] }))
+    // Точка «проездом» (inputs.through, с карты) — дорога лишь проходит через неё: ночёвку её именем не называем.
+    const throughSet = new Set((inputs.through || []).map(Number));
+    const waypointsNamed = (route.waypoints || []).map((w, i) => ({ name: (route.points || [])[i], lat: w[1], lng: w[0], through: throughSet.has(i) }))
         .filter((w, i, all) => w.name && i > 0 && i < all.length - 1)
-        .map(w => ({ name: w.name, km: kmOnLine(route.preview, total, w.lat, w.lng) }))
+        .map(w => ({ name: w.name, through: w.through, km: kmOnLine(route.preview, total, w.lat, w.lng) }))
         .map(w => ({ ...w, cc: rangeAt(w.km)?.cc }));
     const namedNear = (list, km, window) => list
         .filter(x => Math.abs(x.km - km) <= window)
@@ -287,7 +289,7 @@ export function buildPlan(payload, inputs, visa, env) {
         const close = near.filter(c => c.offset_km <= NIGHT_MAX_OFFSET_KM);
         const pool = close.length ? close : near;
         if (!pool.length) {
-            const point = namedNear(waypointsNamed, km, NIGHT_WINDOW_KM);
+            const point = namedNear(waypointsNamed.filter(w => !w.through), km, NIGHT_WINDOW_KM);
             const camp = point ? null : namedNear((route.camps || []).filter(c => c.named), km, NIGHT_WINDOW_KM / 2);
             const named = point || camp;
 
@@ -329,46 +331,82 @@ export function buildPlan(payload, inputs, visa, env) {
         })
         .filter(p => p.km > 1 && p.km < total - 1)
         .sort((a, b) => a.km - b.km);
-    const days = [];
-    let prevKm = 0;
-    let prevH = 0;
-    [...pinned, { name: endName, km: total, cc: ranges[ranges.length - 1]?.cc, finish: true }].forEach((anchor) => {
-        const n = Math.max(1, Math.ceil((hoursAt(anchor.km) - prevH) / hpd - 0.3));
-        for (let i = 1; i <= n; i++) {
-            // Цель дня посреди переправы — ночуют у порта отправления, а не «на км 5141» в море.
-            const target = kmAtHour(prevH + i * hpd);
-            const onFerry = ferryPieces.find(x => target > x.from && target < x.to);
-            const end = i === n ? anchor : nightCity(onFerry ? onFerry.from : target);
-            const toKm = Math.max(prevKm + 1, Math.min(anchor.km, end.km));
-            const own = i === n && !!anchor.pinned;
-            days.push({
-                d: days.length + 1, from: prevKm, to: toKm, km: toKm - prevKm, city: end.name, cc: end.cc, point: end,
-                last: i === n && !!anchor.finish, pinned: own,
-                stayN: own ? anchor.stay : 0, ...(own && anchor.stay ? { stayCity: anchor.name } : {}),
-            });
-            prevKm = toKm;
-        }
-        prevH = hoursAt(anchor.km);
+    const layoutDays = (anchors) => {
+        const list = [];
+        let prevKm = 0;
+        let prevH = 0;
+        [...anchors, { name: endName, km: total, cc: ranges[ranges.length - 1]?.cc, finish: true }].forEach((anchor) => {
+            const n = Math.max(1, Math.ceil((hoursAt(anchor.km) - prevH) / hpd - 0.3));
+            for (let i = 1; i <= n; i++) {
+                // Цель дня посреди переправы — ночуют у порта отправления, а не «на км 5141» в море.
+                const target = kmAtHour(prevH + i * hpd);
+                const onFerry = ferryPieces.find(x => target > x.from && target < x.to);
+                const end = i === n ? anchor : nightCity(onFerry ? onFerry.from : target);
+                const toKm = Math.max(prevKm + 1, Math.min(anchor.km, end.km));
+                const own = i === n && !!anchor.pinned;
+                list.push({
+                    d: list.length + 1, from: prevKm, to: toKm, km: toKm - prevKm, city: end.name, cc: end.cc, point: end,
+                    last: i === n && !!anchor.finish, pinned: own,
+                    stayN: own ? anchor.stay : 0, ...(own && anchor.stay ? { stayCity: anchor.name } : {}),
+                });
+                prevKm = toKm;
+            }
+            prevH = hoursAt(anchor.km);
+        });
+
+        return list;
+    };
+
+    // Остановки — по ЗАЕЗДАМ, а не по коду страны: у маршрута Нидерланды → Бельгия →
+    // Нидерланды → Бельгия у каждого заезда свои дни. Ключ первого заезда — код страны
+    // (старые ссылки s=BE:10), следующих — код с номером заезда (BE2).
+    const stays = inputs.stays || {};
+    const visitNo = {};
+    ranges.forEach((r, idx) => {
+        r.key = `${r.cc}:${idx}`;
+        visitNo[r.cc] = (visitNo[r.cc] || 0) + 1;
+        r.stayKey = visitNo[r.cc] === 1 ? r.cc : `${r.cc}${visitNo[r.cc]}`;
     });
+    // Дата выезда обратно (inputs.back) сама задаёт, сколько дней человек проведёт в стране
+    // финиша: остановка там выводится из неё, счётчик последнего заезда в плане не читается.
+    const finishRange = ranges[ranges.length - 1];
+    const backWanted = round && start && inputs.back ? parseLocalDate(inputs.back) : null;
+    const wanted = ranges
+        .map(r => ({ r, n: Math.max(0, Math.round(stays[r.stayKey] || 0)) }))
+        .filter(x => x.n > 0 && !(backWanted && x.r === finishRange));
+    const nightInside = (list, r) => list.filter(x => x.cc === r.cc && x.to > r.from_km && x.to <= r.to_km);
+    // Остаться можно только там, где ночуешь: в коротком заезде (85 км проездом) своей
+    // ночёвки нет, и дни отдыха уходили на ночёвку в соседней стране. Такому заезду
+    // ставим ночёвку внутри него — в городе этой страны ближе к выезду из неё.
+    const stayAnchor = (r) => {
+        const own = cities.filter(c => c.cc === r.cc && c.km > r.from_km + 1 && c.km < r.to_km - 1);
+        const city = own.length ? own.reduce((best, c) => (c.km > best.km ? c : best)) : null;
+
+        return city ? { ...city, pinned: false } : { name: r.name, km: (r.from_km + r.to_km) / 2, cc: r.cc };
+    };
+    const extra = [];
+    let days = layoutDays(pinned);
+    // Новая ночёвка сдвигает следующие — повторяем, пока у каждого заезда с отдыхом не будет своей.
+    for (let pass = 0; pass < 3; pass++) {
+        const missing = wanted.filter(x => !nightInside(days, x.r).length && !extra.some(a => a.range === x.r));
+        if (!missing.length) {
+            break;
+        }
+        missing.forEach(({ r }) => extra.push({ ...stayAnchor(r), range: r }));
+        days = layoutDays([...pinned, ...extra].sort((a, b) => a.km - b.km));
+    }
     const nDrive = days.length;
 
-    // Остановки: после последнего ходового дня, который заканчивается в стране.
-    const stays = inputs.stays || {};
     const stayInfo = {};
-    // Дата выезда обратно (inputs.back) сама задаёт, сколько дней человек проведёт в стране
-    // финиша: остановка там выводится из неё, счётчик дней этой страны в плане не читается.
-    const finishCc = ranges[ranges.length - 1]?.cc;
-    const backWanted = round && start && inputs.back ? parseLocalDate(inputs.back) : null;
-    ranges.forEach((r) => {
-        const n = Math.max(0, Math.round(stays[r.cc] || 0));
-        if (!n || stayInfo[r.cc] || (backWanted && r.cc === finishCc)) {
+    wanted.forEach(({ r, n }) => {
+        const inside = nightInside(days, r);
+        const host = inside[inside.length - 1];
+        if (!host) {
             return;
         }
-        const inside = days.filter(x => x.cc === r.cc && x.to > r.from_km && x.to <= r.to_km);
-        const host = inside[inside.length - 1] || days.find(x => x.to > (r.from_km + r.to_km) / 2) || days[days.length - 1];
         host.stayN += n;
-        host.stayCity = inside.length ? host.city : r.name;
-        stayInfo[r.cc] = { n, city: host.stayCity, day: host.d };
+        host.stayCity = host.city;
+        stayInfo[r.key] = { n, city: host.stayCity, day: host.d };
     });
 
     const base = start || addDays(env.today, 1);
@@ -396,7 +434,7 @@ export function buildPlan(payload, inputs, visa, env) {
                 finish.stayFrom = min;
                 finish.stayTo = addDays(finish.date, n);
                 offset += n;
-                stayInfo[finishCc] = { n, city: finish.city, day: finish.d };
+                stayInfo[finishRange.key] = { n, city: finish.city, day: finish.d };
             }
             backInfo = { date, min, arrive: finish.date, early: backWanted < min };
         } else {
@@ -1000,7 +1038,7 @@ export function buildPlan(payload, inputs, visa, env) {
     };
     const cards = ranges.map((r, i) => {
         const p = presence[r.key];
-        const stayN = stayInfo[r.cc]?.n || 0;
+        const stayN = stayInfo[r.key]?.n || 0;
         const rows = [];
 
         // 1. Виза — по каждому паспорту, срок группы по самому строгому.
@@ -1375,7 +1413,7 @@ export function buildPlan(payload, inputs, visa, env) {
         const limits = [limitPerson, car.allowed ?? null].filter(x => x !== null && x !== undefined);
         const limit = limits.length ? Math.min(...limits) : null;
         plan.push({
-            cc: r.cc, key: r.key, name: r.name, km: r.km, stay: stayN, planned: p.planned,
+            cc: r.cc, key: r.key, stayKey: r.stayKey, name: r.name, km: r.km, stay: stayN, planned: p.planned,
             prior: worst?.t?.prior || 0,
             limit, limitWho: limit === null ? null : (limitPerson !== null && limitPerson === limit ? 'you' : 'car'),
             over: !!(vrow.over || car.over),
@@ -1399,7 +1437,7 @@ export function buildPlan(payload, inputs, visa, env) {
             // в Китай машина въезжает только по заранее оформленному разрешению.
             warnings: legFor(r.cc)?.warnings || [],
             transit: r.km < TRANSIT_KM && !stayN,
-            stay: stayInfo[r.cc] || null,
+            stay: stayInfo[r.key] || null,
             entryName: i === 0 ? startName : (borders[i - 1]?.ferry?.ports?.to || borders[i - 1]?.name || fmt.t('border_km', { km: borders[i - 1]?.km || r.from_km })),
             exitName: i === ranges.length - 1 ? endName : (borders[i]?.ferry?.ports?.from || borders[i]?.name || fmt.t('border_km', { km: borders[i]?.km || r.to_km })),
             hours: r.hours, presence: p,
@@ -1976,9 +2014,12 @@ export function buildPlan(payload, inputs, visa, env) {
     if (round) {
         const mirror = km => total - km;
         const lastRange = ranges[ranges.length - 1];
+        const finishDay = days[days.length - 1];
         turn = {
-            cc: lastRange.cc, name: lastRange.name, city: endName, stay: days[days.length - 1].stayN || 0,
+            cc: lastRange.cc, stayKey: lastRange.stayKey, name: lastRange.name, city: endName, stay: finishDay.stayN || 0,
             days: presence[lastRange.key].planned, from: presence[lastRange.key].entry, to: presence[lastRange.key].exit,
+            // «Отдых» в ленте — сами дни отдыха, а не все дни в стране с приездом и выездом.
+            restFrom: finishDay.stayFrom || null, restTo: finishDay.stayTo || null,
         };
         lanes.push({
             key: 'back', from: addDays(tripEnd, 1), to: addDays(tripEnd, nDrive),

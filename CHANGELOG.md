@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-15
+
+### Fixed — MCP v0.15.3
+- `plan_road_trip`, `estimate_route_tolls`: a smaller town with the same name next to the rest of the trip wins over a
+  bigger namesake far away ("Mora" between Trondheim and Jönköping is Mora, Sweden, not Mora, Cameroon). Before, the
+  trip went to Africa and could not be built. "London, Paris" still means France.
+- `plan_road_trip`: waits up to 60 s for the roadbook; when no road route exists, the answer lists where each place
+  resolved (name and country) so the assistant can add a country to the wrong one.
+- `estimate_route_tolls`: when the routing engine fails, the answer lists where the places resolved instead of only
+  "temporarily unavailable".
+- `compare_fuel_prices` with `fuel_type: "all"` for one country returns all fuel prices of that country
+  (`get_fuel_prices`).
+
 ## 2026-12-07
 
 ### Fixed — MCP v0.15.2

@@ -563,6 +563,23 @@ export function getFerryBetween(cc1, cc2) {
 }
 
 /**
+ * Время в пути «138 ч 5 мин» из секунд. Сначала округляем ОБЩЕЕ число минут, потом делим:
+ * раньше минуты округлялись от остатка отдельно от часов и выходило «137 ч 60 мин» (10.12.2026).
+ * @param {number} sec — секунд
+ * @param {string} hShort — локализованный «ч» / «h»
+ * @param {string} minShort — локализованный «мин» / «min»
+ * @returns {string|null} null, если времени нет
+ */
+export function formatDurationHM(sec, hShort, minShort) {
+    if (!sec) return null;
+    const total = Math.round(Math.abs(sec) / 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    const hL = hShort || 'h', mL = minShort || 'min';
+    return h > 0 ? (h + '\u00a0' + hL + (m > 0 ? ' ' + m + '\u00a0' + mL : '')) : (m + '\u00a0' + mL);
+}
+
+/**
  * Форматирует длительность парома в локализованную строку.
  * @param {number} min — минут
  * @param {string} hShort — локализованный "ч" / "h" / "Std" / "sa"
@@ -603,6 +620,12 @@ export function ferryHintFromLeg(f) {
         buy: /^https:\/\//.test(f.booking_url || '') ? f.booking_url : null,
         fromKm: typeof f.from_km === 'number' ? f.from_km : null, toKm: typeof f.to_km === 'number' ? f.to_km : null,
         fromPoint: Array.isArray(f.from_point) ? f.from_point : null, toPoint: Array.isArray(f.to_point) ? f.to_point : null,
+        // Для карточки страны v2: переправа между странами — отдельный узел на линии, внутри страны — строка карточки.
+        fromCc: f.from_cc || null, toCc: f.to_cc || null,
+        place: f.from && f.to ? f.from + ' — ' + f.to : (f.name || ''),
+        ops: (f.operators || []).filter((op, i, all) => !all.some((other, j) => j !== i && other.length < op.length && op.indexOf(other) === 0)
+            && all.indexOf(op) === i).slice(0, 2),
+        lengthKm: typeof f.length_km === 'number' ? f.length_km : null,
     };
 }
 
@@ -835,6 +858,53 @@ export function tankAdvice(i, optCosts, T, o) {
     }
 
     return { skip: false, main: main, reason: parts.join('; ') };
+}
+
+/**
+ * План заправки страны i для карточки страны (features.countryCard, 07.12.2026): те же решения,
+ * что у tankAdvice, но данными, а не фразой — карточка сама решает, что крупно, что бейджем.
+ * @returns {null|{skip: true, src: number}|{skip: false, kind: string, liters: number, stops: number,
+ *   border: 'full'|'only'|'finish'|null, badge: null|{at: number, pct: number, up: boolean}}}
+ */
+export function fuelCardPlan(i, optCosts, tankCapacity) {
+    const opt = optCosts && optCosts[i];
+    if (!opt || opt.priceEur === null) { return null; }
+    const n = optCosts.length;
+    const bought = (j) => (optCosts[j] ? optCosts[j].fuelBought : 0);
+    const kind = classifyFill(opt.fuelBought, tankCapacity);
+    if (kind === 'reserve') {
+        let src = -1;
+        for (let b = i - 1; b >= 0; b--) { if (bought(b) > 0.5) { src = b; break; } }
+        return src < 0 ? null : { skip: true, src };
+    }
+    const plan = {
+        skip: false, kind, liters: opt.fuelBought,
+        stops: kind === 'multi' ? estimateRefuels(opt.fuelBought, tankCapacity) : 1,
+        border: null, badge: null,
+    };
+    if (i + 1 >= n) { return plan; }
+    let next = -1;
+    for (let k = i + 1; k < n; k++) { if (bought(k) > 0.5) { next = k; break; } }
+    let worst = null, worstAt = -1;
+    for (let w = i + 1; w <= (next < 0 ? n - 1 : next); w++) {
+        const pct = optCosts[w] ? pctMoreExpensive(opt.priceEur, optCosts[w].priceEur) : null;
+        if (pct !== null && (worst === null || pct > worst)) { worst = pct; worstAt = w; }
+    }
+    if (worstAt >= 0) {
+        plan.badge = { at: worstAt, pct: worst, up: true };
+        plan.border = opt.tankFullAtExit ? 'full' : (next < 0 ? 'finish' : null);
+        return plan;
+    }
+    const nextPrice = optCosts[i + 1] ? optCosts[i + 1].priceEur : null;
+    if (next === i + 1 && !opt.tankFullAtExit && nextPrice !== null && nextPrice < opt.priceEur * 0.95) {
+        plan.border = 'only';
+        plan.badge = { at: i + 1, pct: Math.round((1 - nextPrice / opt.priceEur) * 100), up: false };
+    } else if (opt.tankFullAtExit) {
+        plan.border = 'full';
+    } else if (next < 0) {
+        plan.border = 'finish';
+    }
+    return plan;
 }
 
 /**
