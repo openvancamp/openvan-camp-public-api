@@ -97,7 +97,15 @@ jobs:
             [ "$(npm view "${{ steps.pkg.outputs.name }}@$version" version 2>/dev/null)" = "$version" ] && break
             sleep 10
           done
-          curl -sL https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz | tar xz mcp-publisher
+          # 15.12.2026 GitHub once returned a non-gzip page here and the step failed (v0.15.4):
+          # retry the download and check it is a real archive before unpacking.
+          for i in 1 2 3 4 5; do
+            curl -fsSL --retry 3 --retry-all-errors -o mcp-publisher.tar.gz \
+              https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz \
+              && gzip -t mcp-publisher.tar.gz && break
+            echo "mcp-publisher download failed (attempt $i), retrying"; sleep $((i * 10))
+          done
+          tar xzf mcp-publisher.tar.gz mcp-publisher
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish
 
