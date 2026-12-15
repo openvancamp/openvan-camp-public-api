@@ -2,6 +2,20 @@
 
 ## 2026-12-15
 
+### Fixed — MCP v0.15.4
+- `find_ferries`: `query` finds Greek lines written in Latin letters ("Bari", "Igoumenitsa" find "Μπάρι - Κέρκυρα",
+  "Ηγουμενίτσα - Πάτρα"); port names from bookings are searched too.
+- `get_ferry_schedule`: a pier without its own name is named after the nearby town in English, not in Russian
+  ("Sámi" instead of "Возле Сами").
+- `check_license_plate`: the region code at the start of the number is recognized (Germany "M AB 1234" → M, Munich;
+  Austria, Poland), and `region: "M"` with `number: "AB 1234"` is checked as "M AB 1234".
+- `search_stories`: several words are matched as words, not as one exact phrase ("vanlife Norway" finds the Norway
+  stories); when no headline has all words, headlines with more of them come first.
+- `get_biting_insects`: a season of twelve zeros from a model or search signal means "not studied", not "no insects":
+  the group is shown as "found here" without levels or hidden.
+- `estimate_route_tolls`, `plan_road_trip`: a bridge or ferry is charged for every passage (a loop over the Øresund
+  Bridge pays twice); stretches under 0.5 km are no longer listed.
+
 ### Fixed — MCP v0.15.3
 - `plan_road_trip`, `estimate_route_tolls`: a smaller town with the same name next to the rest of the trip wins over a
   bigger namesake far away ("Mora" between Trondheim and Jönköping is Mora, Sweden, not Mora, Cameroon). Before, the

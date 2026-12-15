@@ -64,6 +64,38 @@ function crossing(p: FerryProps) {
   };
 }
 
+/**
+ * Греческие имена линий в OSM — только по-гречески («Μπάρι - Κέρκυρα»), а спрашивают латиницей:
+ * «Bari», «Igoumenitsa». Стандарта в стеке нет: упрощённая ELOT 743 — диграфы до букв.
+ */
+const GREEK_DIGRAPHS: Array<[RegExp, string]> = [
+  [/(^|[\s(\-–])μπ/g, "$1b"], [/(^|[\s(\-–])ντ/g, "$1d"], [/γκ/g, "g"], [/γγ/g, "ng"],
+  [/ου/g, "ou"], [/αι/g, "ai"], [/ει/g, "ei"], [/οι/g, "oi"], [/αυ/g, "av"], [/ευ/g, "ev"],
+  [/μπ/g, "mb"], [/ντ/g, "nd"], [/θ/g, "th"], [/χ/g, "ch"], [/ψ/g, "ps"], [/ξ/g, "x"],
+];
+const GREEK_LETTERS: Record<string, string> = {
+  α: "a", β: "v", γ: "g", δ: "d", ε: "e", ζ: "z", η: "i", ι: "i", κ: "k", λ: "l", μ: "m", ν: "n",
+  ο: "o", π: "p", ρ: "r", σ: "s", ς: "s", τ: "t", υ: "y", φ: "f", ω: "o",
+};
+
+/** Нижний регистр без диакритики: «Ηγουμενίτσα» и «igoumenitsa» сравниваются как равные. */
+function fold(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function greekToLatin(value: string): string {
+  let out = fold(value);
+  if (!/[α-ω]/.test(out)) return out;
+  for (const [re, to] of GREEK_DIGRAPHS) out = out.replace(re, to);
+  return out.replace(/[α-ω]/g, (ch) => GREEK_LETTERS[ch] ?? ch);
+}
+
+/** Где ищем query: имя (как есть и латиницей), порты from/to, порты бронирования, перевозчик. */
+function haystack(p: FerryProps & { booking_ports?: string[] }, c: { name: string; operator: string | null }): string {
+  const parts = [c.name, greekToLatin(c.name), c.operator ?? "", p.from ?? "", p.to ?? "", ...(p.booking_ports ?? [])];
+  return fold(parts.join(" "));
+}
+
 export const findFerriesInput = {
   bbox: z
     .string()
@@ -80,15 +112,16 @@ export async function findFerries({ bbox, query, country_code, cars_only, locale
   const zoom = span > 20 ? 5 : span > 8 ? 6 : span > 3 ? 7 : 8;
   const data = await apiGet<WindowResponse>("/api/ferries", { bbox, zoom });
 
-  const q = query?.toLowerCase();
+  const q = query ? fold(query.trim()) : undefined;
   const cc = country_code?.toUpperCase();
   const all = data.features
     .map((f) => f.properties)
     .filter((p) => p.kind === "route")
-    .map(crossing)
-    .filter((c) => (cars_only ?? true ? c.cars !== "no" : true))
-    .filter((c) => !cc || c.countries.includes(cc))
-    .filter((c) => !q || `${c.name} ${c.operator ?? ""}`.toLowerCase().includes(q));
+    .map((p) => ({ p, c: crossing(p) }))
+    .filter(({ c }) => (cars_only ?? true ? c.cars !== "no" : true))
+    .filter(({ c }) => !cc || c.countries.includes(cc))
+    .filter(({ p, c }) => !q || haystack(p, c).includes(q) || haystack(p, c).includes(greekToLatin(q)))
+    .map(({ c }) => c);
   const items = all.slice(0, LIMIT);
 
   const card = {
@@ -125,7 +158,7 @@ export const getFerryScheduleInput = {
   id: z.string().regex(/^[nwr][0-9]+$/, "n, w or r followed by digits").describe("Ferry line id from find_ferries, e.g. r5958961."),
 };
 
-type Endpoint = { name?: string; cc?: string; near_city?: { name?: string; name_en?: string } | null };
+type Endpoint = { name?: string; name_status?: string; cc?: string; near_city?: { name?: string; name_en?: string } | null };
 type DetailResponse = FerryProps & { endpoints?: Endpoint[]; endpoint_status?: string; opening_hours?: string; interval?: string };
 type Direction = {
   from: string;
@@ -168,11 +201,18 @@ export async function getFerrySchedule({ id, locale }: { id: string; locale?: st
 
   const c = crossing(detail);
   c.operator ??= schedule.operator ?? null;
-  const ends = (detail.endpoints ?? []).map((p) => ({
-    name: p.name ?? null,
-    country: p.cc || null,
-    near_town: p.near_city?.name_en ?? p.near_city?.name ?? null,
-  }));
+  // У причала без своего имени база подставляет русское «Возле Сами» (name_status nearby_city),
+  // и в карточку на pt/en шёл русский текст. Такой причал называем английским именем города.
+  // Русское near_city.name ненадёжно и не на языке ответа — только name_en.
+  const ends = (detail.endpoints ?? []).map((p) => {
+    const town = p.near_city?.name_en ?? null;
+    const synthetic = p.name_status === "nearby_city" || /^Возле\s/u.test(p.name ?? "") || /\p{Script=Cyrillic}/u.test(p.name ?? "");
+    return {
+      name: synthetic ? town : (p.name ?? town),
+      country: p.cc || null,
+      near_town: town,
+    };
+  });
   if (!c.countries.length) c.countries = [...new Set(ends.map((p) => p.country?.toUpperCase()).filter((x): x is string => !!x))];
   const directions = (schedule.directions ?? []).map((d) => ({
     from: d.from,

@@ -762,6 +762,9 @@ export function buildPlan(payload, inputs, visa, env) {
     if (route.avoid_tolls && !Number.isFinite(route.road?.toll_km)) {
         ranges.forEach(r => unknownToll.add(r.cc));
     }
+    // Каждой паромной границе — свой проезд: туда и обратно одним паромом это две записи платы
+    // (TollCostService считает каждый проезд), и вторая не должна уходить в дороги страны.
+    const takenFerryItems = new Set();
     const ferryItems = (route.borders || []).map((border) => {
         if (!border.ferry) {
             return null;
@@ -775,8 +778,13 @@ export function buildPlan(payload, inputs, visa, env) {
             return Math.hypot(ferry.lat - border.lat, (ferry.lng - border.lng) * Math.cos(border.lat * Math.PI / 180));
         };
 
-        return tollItems.filter(item => item.meta?.kind === 'ferry' && [border.from, border.to].includes(item.country) && Number.isFinite(distance(item)))
+        const item = tollItems.filter(x => x.meta?.kind === 'ferry' && !takenFerryItems.has(x) && [border.from, border.to].includes(x.country) && Number.isFinite(distance(x)))
             .sort((a, b) => distance(a) - distance(b))[0] || null;
+        if (item) {
+            takenFerryItems.add(item);
+        }
+
+        return item;
     });
     const borderFerryItems = new Set(ferryItems.filter(Boolean));
     const tollsFor = cc => tollItems.filter(item => item.country === cc && !borderFerryItems.has(item));
