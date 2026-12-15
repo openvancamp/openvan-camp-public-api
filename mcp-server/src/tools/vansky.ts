@@ -348,6 +348,14 @@ const CityWeatherSchema = z.object({
   updated_at: z.string().nullable().optional(),
 });
 
+/**
+ * Тёзки выбранного города с кодом страны: агент повторяет запрос с country_code, а не гадает.
+ * Córdoba на es уходила в Аргентину (крупнейшая), а испанская была строкой без подсказки (прогон 15.12.2026).
+ */
+function namesakes<T extends { name: string; sub?: string | null; flag?: string | null }>(cities: T[], pick: T): string[] {
+  return [...new Set(cities.filter((r) => r !== pick && r.flag).map((r) => `${r.name} (${r.sub ?? r.flag}) country_code=${r.flag!.toUpperCase()}`))].slice(0, 3);
+}
+
 /** Метка уровня по шкале индекса (как на сайте): 80+ идеально, 60+ комфортно, 40+ приемлемо, 20+ сложно. */
 function labelOf(score: number): string {
   return score >= 80 ? "ideal" : score >= 60 ? "comfortable" : score >= 40 ? "acceptable" : score >= 20 ? "hard" : "extreme";
@@ -397,7 +405,7 @@ export async function getCityWeather({ city, country_code, locale }: { city: str
     precip_prob: f.precip_prob_max ?? null,
     sub_scores: f.sub_scores ?? null,
   }));
-  const others = cities.filter((r) => r !== pick).slice(0, 3).map((r) => `${r.name} (${r.sub ?? r.flag})`);
+  const others = namesakes(cities, pick);
   const today = d.forecast?.[0];
   const tips = (d.recommendations ?? []).map((r) => r.text).filter((t): t is string => !!t).slice(0, 5);
   const c = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v)}°C`);
@@ -550,7 +558,7 @@ export async function getCityClimate({
       };
     }
     const slug = pick.url.split("/").filter(Boolean).pop()!;
-    others = cities.filter((r) => r !== pick).slice(0, 3).map((r) => `${r.name} (${r.sub ?? r.flag})`);
+    others = namesakes(cities, pick);
     raw = await apiGet(`/api/vansky/climate/${pick.flag}/${slug}`, { locale: lang, ...(date ? { date } : {}) }).catch(() => null);
   } else {
     return { content: [{ type: "text" as const, text: "Pass a city, or lat and lng." }], isError: true };

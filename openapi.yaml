@@ -27,7 +27,7 @@ info:
     Pass `?source=<integration-domain>` for attribution tracking; a contact can go in the User-Agent (`MyApp/1.0
     (+https://site; dev@mail)`). If the server is ever overloaded, requests with `source` are served first
     and requests without it may receive 503 with Retry-After.'
-  version: 1.11.0
+  version: 1.11.1
   termsOfService: https://openvan.camp/en/terms
   contact:
     name: OpenVan.camp
@@ -2196,9 +2196,9 @@ paths:
       summary: Biting insects at a place on a date
       description: 'Groups present at the place, worst first: `level` for the month of `date`, `levels`
         for the whole year, `peak_months`, how the season is known (`status`, `evidence`, `methods`, `sources`,
-        `verified_at`). The place is lat/lng, a place name or a GeoNames id; the nearest city is used
-        and returned in `place`. Groups not confirmed here are in `hidden` with a reason — hidden is not
-        "safe". `level: null` means not studied, never "no insects".'
+        `source_notes`, `verified_at`). The place is lat/lng, a place name or a GeoNames id; the nearest
+        city is used and returned in `place`. Groups not confirmed here are in `hidden` with a reason
+        — hidden is not "safe". `level: null` means not studied, never "no insects".'
       parameters:
       - name: lat
         in: query
@@ -5004,6 +5004,12 @@ components:
           items:
             type: string
           description: URLs of the papers, reports and pages behind the season.
+        source_notes:
+          type: array
+          items:
+            type: string
+          description: 'Sources that have no link, described in words: for example our analysis of traveller
+            reviews on Park4Night, iOverlander and GoVanLife.'
         verified_at:
           type: string
           format: date

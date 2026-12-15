@@ -2,6 +2,17 @@
 
 ## 2026-12-15
 
+### Fixed — MCP v0.15.6
+- `get_city_travel_weather`, `get_city_climate`: other cities with the same name are listed with their country code
+  ("Córdoba (Andalucía, España) country_code=ES"), so the agent can ask again for the right one; repeated names are
+  shown once.
+- `get_biting_insects`: our analysis of traveller reviews (Park4Night, iOverlander, GoVanLife) is named in words
+  instead of a link to openvan.camp itself.
+- `get_ferry_schedule`: berth numbers from OpenStreetMap terminal names are not shown in the line ends ("Dover", not
+  "Dover 9").
+- `estimate_route_tolls`, `plan_road_trip`: the Oslo toll ring (Fjellinjen) is charged; old roadbooks recalculate
+  tolls when the calculation changes.
+
 ### Fixed — MCP v0.15.5
 - `check_license_plate`, `get_license_plate_image`: a plate with the region in one string ("А123ВС 77" for Russia) is
   understood, and so is a separate `region` for countries that print the code first (Germany `region: "M"`); the region

@@ -51,6 +51,7 @@ type Group = {
   peak_months: number[];
   year_round: boolean;
   sources: string[];
+  source_notes?: string[];
   verified_at: string | null;
   hint: string | null;
   evidence: string;
@@ -104,6 +105,7 @@ export async function getBitingInsects({ place, lat, lng, date, locale }: { plac
         : "",
       g.hint === "near_large_river" ? "near a large river: more mosquitoes" : "",
       g.sources.length ? `sources: ${g.sources.slice(0, 2).join(" ")}` : "",
+      ...(g.source_notes ?? []),
     ].filter(Boolean);
     return `- ${g.name}: ${lvl} (bites ${g.active})${extra.length ? ` — ${extra.join("; ")}` : ""}`;
   });
