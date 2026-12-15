@@ -2,6 +2,17 @@
 
 ## 2026-12-15
 
+### Fixed — MCP v0.15.5
+- `check_license_plate`, `get_license_plate_image`: a plate with the region in one string ("А123ВС 77" for Russia) is
+  understood, and so is a separate `region` for countries that print the code first (Germany `region: "M"`); the region
+  code is not repeated in the answer ("W 12345A", not "W 12345A W").
+- `search_stories`: when no headline has all the words, the words that do match are used, else the rarest one
+  ("karavan İspanya" finds the Spain stories).
+- Argument names agents guess: `country` in `get_fuel_prices`, `get_city_travel_weather` and `find_ferries`,
+  `country_code` in `list_events`, and a list in `countries` of `get_route_visa_rules` now work instead of being
+  ignored (a filter that was dropped returned every country or every event). These argument fixes now also apply to
+  the npm package over stdio; before, only the hosted server applied them.
+
 ### Fixed — MCP v0.15.4
 - `find_ferries`: `query` finds Greek lines written in Latin letters ("Bari", "Igoumenitsa" find "Μπάρι - Κέρκυρα",
   "Ηγουμενίτσα - Πάτρα"); port names from bookings are searched too.

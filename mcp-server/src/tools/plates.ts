@@ -209,7 +209,9 @@ export async function checkLicensePlate({
   }
 
   const v = parsed.data.data;
-  const plate = [v.number, v.region].filter(Boolean).join(" ");
+  // Код в начале номера (DE «M AB 1234») уже часть номера — второй раз не дописываем.
+  const inNumber = !!v.region && (v.number ?? "").split(/[\s-]+/)[0]?.toLowerCase() === v.region.toLowerCase();
+  const plate = [v.number, inNumber ? null : v.region].filter(Boolean).join(" ");
 
   return {
     ...text(

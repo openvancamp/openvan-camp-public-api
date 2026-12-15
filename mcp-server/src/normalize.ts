@@ -65,7 +65,9 @@ export function normalizeCountryArgs(tool: string, args: Record<string, unknown>
   for (const key of COUNTRY_LIST_KEYS) {
     const v = args[key];
     // passports — строка «DE,RU» в схеме, но имя во множественном числе: агенты шлют ["DE"] (29.11).
-    if (Array.isArray(v)) args[key] = key === "passports" ? v.map(toIso2).join(",") : v.map(toIso2);
+    // countries у get_route_visa_rules — тоже строка «AR,CL»: массив давал ошибку проверки (15.12).
+    const asString = key === "passports" || (key === "countries" && tool === "get_route_visa_rules");
+    if (Array.isArray(v)) args[key] = asString ? v.map(toIso2).join(",") : v.map(toIso2);
     else if (typeof v === "string") args[key] = v.split(/\s*[,;]\s*/).map((p) => toIso2(p)).join(",");
   }
   if (FROM_TO_COUNTRY_TOOLS.has(tool)) {
@@ -92,9 +94,13 @@ const ARG_ALIASES: Record<string, Record<string, string>> = {
   plan_road_trip: { places: "waypoints" },
   // 25–26.11: {"country":"JP"} / {"country":"CY"} в справке по стране, query в новостях.
   search_stories: { query: "search", q: "search" },
+  // 15.12: country_code, как у остальных инструментов, — фильтр молча терялся, шли события всего мира.
+  list_events: { country_code: "country" },
   ...Object.fromEntries(
+    // 15.12: {"country":"Türkiye"} в get_fuel_prices молча терялся — отдавался список всех стран.
     ["get_country_travel_brief", "get_country_travel_weather", "get_country_food_prices", "get_toll_rates",
-      "get_holidays", "get_travel_hazards", "get_power_plugs", "get_customs_rules"].map((t) => [t, { country: "country_code" }]),
+      "get_holidays", "get_travel_hazards", "get_power_plugs", "get_customs_rules", "get_fuel_prices",
+      "get_city_travel_weather", "find_ferries"].map((t) => [t, { country: "country_code" }]),
   ),
 };
 /** Категории новостей словами агента («Law & Regulations», «safety») → наши; непонятная отбрасывается, ищет search. */
