@@ -206,7 +206,8 @@ export async function getEvent({ slug: input, locale }: { slug: string; locale: 
     };
   } catch (err) {
     // 429/5xx — общий текст «повторите позже» в withAttribution, а не «не найдено».
-    if (err instanceof OpenVanApiError && err.status !== 404) throw err;
+    // 400 — nginx не принял адрес («../..» в slug): такого события тоже нет.
+    if (err instanceof OpenVanApiError && err.status !== 404 && err.status !== 400) throw err;
     // Не найдено: сайт присылает похожие события (slug из тех же слов, предстоящие первыми).
     const suggestions = ((err instanceof OpenVanApiError ? (err.body as { suggestions?: Suggestion[] } | null)?.suggestions : null) ?? []).slice(0, 5);
     const hint = suggestions.length

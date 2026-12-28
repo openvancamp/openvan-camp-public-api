@@ -121,7 +121,7 @@ export async function listLicensePlateCountries({ locale }: { locale?: string })
 export const getLicensePlateCountryInput = { country: countryCode, locale };
 
 export async function getLicensePlateCountry({ country, locale }: { country: string; locale?: string }) {
-  const code = country.toLowerCase();
+  const code = encodeURIComponent(country.toLowerCase());
   const raw = await apiGet(`/api/plates/${code}`, { locale: locale ?? "en" });
   const parsed = CountryResponseSchema.safeParse(raw);
 
@@ -192,7 +192,7 @@ export async function checkLicensePlate({
   type?: string;
   locale?: string;
 }) {
-  const code = country.toLowerCase();
+  const code = encodeURIComponent(country.toLowerCase());
   let raw: unknown;
   try {
     raw = await apiGet(`/api/plates/${code}/validate`, { number, region, type, locale: locale ?? "en" });
@@ -257,6 +257,9 @@ export async function getLicensePlateImage({
   region?: string;
   locale?: string;
 }) {
+  if (!/^[a-z]{2}$/i.test(country)) {
+    return text(`No plate image: "${country}" is not an ISO 3166-1 alpha-2 country code.`, true);
+  }
   const base = new URL(`/api/plates/${country.toLowerCase()}/`, BASE_URL);
   const query = new URLSearchParams({ number, source: SOURCE_TAG });
   if (region) query.set("region", region);

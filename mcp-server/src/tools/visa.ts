@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiGet } from "../client.js";
+import { apiGet, OpenVanApiError } from "../client.js";
 import { SITE } from "../ui/bridge.js";
 
 const LOCALE = z
@@ -259,6 +259,10 @@ const RouteResponseSchema = z.object({
       })
       .nullish(),
   }),
+  // Города вместо стран («Miami») сайт сводит к стране, непонятное перечисляет.
+  meta: z
+    .object({ cities: z.record(z.string(), z.string()).nullish(), unknown: z.array(z.string()).nullish() })
+    .nullish(),
 });
 
 export const getRouteVisaRulesInput = {
@@ -290,12 +294,23 @@ export async function getRouteVisaRules({
   locale?: string;
 }) {
   const lang = locale ?? "en";
-  const raw = await apiGet("/api/visa/route", {
-    t: countries,
-    p: passports,
-    w: weight,
-    locale: lang,
-  });
+  let raw: unknown;
+  try {
+    raw = await apiGet("/api/visa/route", {
+      t: countries,
+      p: passports,
+      w: weight,
+      locale: lang,
+    });
+  } catch (e) {
+    if (e instanceof OpenVanApiError && e.status === 422 && /destination/.test(String((e.body as { error?: string } | null)?.error))) {
+      return {
+        content: [{ type: "text" as const, text: `No country recognised in "${countries}". Pass the countries of the trip as ISO alpha-2 codes, e.g. RU,GE,TR.` }],
+        isError: true,
+      };
+    }
+    throw e;
+  }
   const parsed = RouteResponseSchema.safeParse(raw);
 
   if (!parsed.success) {
@@ -311,6 +326,9 @@ export async function getRouteVisaRules({
   }
 
   const lines: string[] = [];
+  const cities = Object.entries(parsed.data.meta?.cities ?? {});
+  if (cities.length) lines.push(`Cities were read as their countries: ${cities.map(([city, code]) => `${city} → ${code}`).join(", ")}.`);
+  if (parsed.data.meta?.unknown?.length) lines.push(`NOT INCLUDED, not recognised as a country: ${parsed.data.meta.unknown.join(", ")}. Pass its ISO alpha-2 code.`);
 
   for (const leg of parsed.data.data.legs) {
     const head = `${leg.name ?? leg.code}${leg.home ? " (home country)" : ""}`;

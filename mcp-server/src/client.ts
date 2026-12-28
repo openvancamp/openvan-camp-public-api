@@ -13,6 +13,17 @@ export class OpenVanApiError extends Error {
 }
 
 /**
+ * Путь не должен уводить с нужного метода API: «..» в коде страны new URL() схлопывал, и
+ * /api/plates/.. становился /api/ (сканер, 28.12.2026). Такой страны нет — ответ как у 404.
+ */
+function apiUrl(path: string): URL {
+  if (/(^|\/)\.{1,2}(\/|\?|$)/.test(path.replace(/%2e/gi, "."))) {
+    throw new OpenVanApiError(`Invalid path ${path}`, 404, path);
+  }
+  return new URL(path, BASE_URL);
+}
+
+/**
  * Thin fetch wrapper for OpenVan.camp public API.
  * - Always appends ?source=<SOURCE_TAG> for attribution tracking.
  * - Sets a descriptive User-Agent so server logs can segment MCP traffic.
@@ -22,7 +33,7 @@ export async function apiGet<T = unknown>(
   path: string,
   query: Record<string, string | number | undefined | null> = {}
 ): Promise<T> {
-  const url = new URL(path, BASE_URL);
+  const url = apiUrl(path);
 
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === null || value === "") continue;
@@ -63,7 +74,7 @@ export async function apiGet<T = unknown>(
 
 /** POST с JSON-телом — для расчётов, которые API принимает только так (/api/route-cost). */
 export async function apiPost<T = unknown>(path: string, body: Record<string, unknown>): Promise<T> {
-  const url = new URL(path, BASE_URL);
+  const url = apiUrl(path);
   url.searchParams.set("source", SOURCE_TAG);
 
   const response = await fetch(url.toString(), {

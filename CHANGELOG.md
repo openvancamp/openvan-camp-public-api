@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-28
+
+### Fixed — MCP v0.15.7
+- `plan_road_trip`, `estimate_route_tolls`: "Denver, CO", "Seattle, WA", "Calgary, AB" and other cities with a US,
+  Canadian or Australian state code are found (the code was read as a country name); addresses with a house number too.
+- The same tools: when a hotel, campsite or park is not on the map, the route goes to its town instead of being
+  refused, and the answer says that the point is not exact.
+- `get_route_visa_rules`, `check_visa_rules`: a large city ("Miami") is read as its country, and names that are not
+  recognised are listed in the answer instead of being dropped silently.
+- `list_events`: common other names of the status filter are understood.
+- `get_license_plate_image`, `get_event`: malformed input gets a clear answer instead of a server error.
+
 ## 2026-12-15
 
 ### Fixed — MCP v0.15.6

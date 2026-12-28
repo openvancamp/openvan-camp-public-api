@@ -121,7 +121,8 @@ function withAttribution<A extends any[], R>(handler: (...args: A) => Promise<R>
       // Ошибка API — понятным текстом, а не «HTTP 404 from /api/…» (его видит человек в карточке).
       if (!(e instanceof OpenVanApiError)) throw e;
       const body = (e.body ?? {}) as { message?: string; error?: string };
-      const reason = typeof body.message === "string" ? body.message : typeof body.error === "string" && body.error.length > 12 ? body.error : null;
+      // «The route api/… could not be found» — внутренний текст Laravel, человеку он ничего не говорит.
+      const reason = typeof body.message === "string" ? (/^The route /.test(body.message) ? null : body.message) : typeof body.error === "string" && body.error.length > 12 ? body.error : null;
       const text =
         e.status === 404 ? `No data for this request${reason ? `: ${reason}` : ""}. It means OpenVan.camp has no data for it, not that nothing applies.`
         : e.status === 429 ? "Too many requests right now — retry in a minute."

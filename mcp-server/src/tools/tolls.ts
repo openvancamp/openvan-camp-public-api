@@ -61,7 +61,7 @@ export const estimateRouteTollsInput = {
 
 type RouteTolls = {
   waypoints: string[];
-  points?: Array<{ name: string; country_code: string | null }>;
+  points?: Array<{ name: string; country_code: string | null; approximate?: string; requested?: string }>;
   unchecked_countries?: string[];
   distance_km: number;
   vehicle_class: string;
@@ -124,6 +124,11 @@ export async function estimateRouteTolls({
     ? data.points.map((p) => `${p.name} (${p.country_code ?? "?"})`).join(" → ")
     : data.waypoints.join(" → ");
 
+  const approx = (data.points ?? []).filter((p) => p.approximate);
+  const inexact = approx.length
+    ? `\n\nNOT EXACT, tell the user: ${approx.map((p) => `"${p.requested}" is not on the map, the route goes to ${p.approximate}`).join("; ")}.`
+    : "";
+
   const card = {
     mode: "route",
     points: data.points?.length ? data.points.map((p) => ({ name: p.name, country_code: p.country_code })) : data.waypoints.map((w) => ({ name: w, country_code: null })),
@@ -150,6 +155,7 @@ export async function estimateRouteTolls({
     `Tolls ${resolved} (${data.distance_km} km, vehicle_class=${data.vehicle_class}): about €${data.total_eur ?? 0}, range ${range}.\n` +
       (lines.length ? lines.join("\n") : "No toll sections, vignettes or toll bridges found on this route.") +
       partial +
+      inexact +
       `\n\nEstimate, not a quote: in ticket systems the price depends on the exits used.${ATTRIBUTION_FOOTER}`
   ));
 }

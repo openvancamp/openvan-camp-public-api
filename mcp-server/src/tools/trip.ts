@@ -204,7 +204,7 @@ function roadbookStatus(code: string) {
 }
 
 const createRoadbook = (args: Args, locale: string, inputs: Record<string, unknown>, places: string[] = args.waypoints, ask = false) =>
-  apiPost<{ code: string; url: string; status: string; points: Array<{ name: string; country_code: string | null }> }>(
+  apiPost<{ code: string; url: string; status: string; points: Array<{ name: string; country_code: string | null; approximate?: string; requested?: string }> }>(
     "/api/roadbook/from-places",
     { places, name: args.waypoints.join(" — ").slice(0, 80), locale, inputs, ...(ask ? { ambiguity: "ask" } : {}) }
   );
@@ -375,7 +375,7 @@ export async function planRoadTrip(args: Args, ectx?: ElicitContext) {
   const { inputs, fuel, consumption, assumed } = tripInputs(args, rb, currency);
 
   // 1. Роудбук — тем же путём, что мастер на сайте.
-  let created: { code: string; url: string; status: string; points: Array<{ name: string; country_code: string | null }> };
+  let created: Awaited<ReturnType<typeof createRoadbook>>;
   try {
     const r = await createWithClarification(args, locale, inputs, ectx);
     if (r.ask) return r.ask;
@@ -384,7 +384,7 @@ export async function planRoadTrip(args: Args, ectx?: ElicitContext) {
   } catch (e) {
     const body = (e instanceof OpenVanApiError ? e.body : null) as { message?: string; error?: string } | null;
     const reason = String(body?.message ?? body?.error ?? "error").replace(/\.$/, "");
-    const hint = /another country/.test(reason) ? "" : " Add a country to an ambiguous place name.";
+    const hint = /another country/.test(reason) ? "" : /Place not found:.*,/.test(reason) ? " Pass the nearest town instead, or its coordinates as \"lat,lng\"." : " Add a country to an ambiguous place name.";
     return { content: [{ type: "text" as const, text: `The trip could not be planned: ${reason}.${hint}` }], isError: true };
   }
   const roadbookUrl = `${SITE}${created.url}`;
@@ -443,6 +443,11 @@ export async function planRoadTrip(args: Args, ectx?: ElicitContext) {
   const lines: string[] = [
     `Road trip ${args.waypoints.join(" → ")}${args.round_trip ? " and back" : ""}: ${s.distance_km} km, ~${s.hours} h of driving, ${s.drive_days} driving day(s)${s.trip_days ? `, ${s.trip_days} day(s) in total` : ""}${s.first_day ? `, ${s.first_day} – ${s.end_date}` : ""}.`,
   ];
+  // Гостиницы или кемпинга нет на карте — маршрут идёт до их города, и человек должен это знать.
+  const approx = created.points.filter((p) => p.approximate);
+  if (approx.length) {
+    lines.push(`NOT EXACT, tell the user: ${approx.map((p) => `"${p.requested}" is not on the map, the route goes to ${p.approximate}`).join("; ")}. For the exact spot pass its coordinates as "lat,lng".`);
+  }
   if (s.totals) {
     lines.push(
       `Budget: fuel ${s.totals.fuel_unknown ? "unknown" : money(s.totals.fuel)}${assumed.cons ? ` (ASSUMED typical camper: ${fuel}, ${consumption} l/100 km — ask the user for their vehicle's consumption and call again)` : ""}, tolls ${money(s.totals.tolls)}, vignettes ${money(s.totals.vignettes)}, ferries ${money(s.totals.ferries)} — total ${s.totals.fuel_unknown ? "without fuel " : ""}${money(s.totals.total)}${s.totals.roads_unknown.length ? ` (no toll data for ${s.totals.roads_unknown.join(", ")})` : ""}.`

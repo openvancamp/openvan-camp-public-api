@@ -125,6 +125,13 @@ const EVENT_TYPE_ALIASES: Record<string, string> = {
   festivals: "festival", forums: "forum", meetups: "meetup", meet_up: "meetup", road_trip: "roadtrip", roadtrips: "roadtrip",
 };
 
+/** Время события словами агента; «cancelled» сюда не сводим — отменённых в выдаче нет, пусть скажет схема. */
+const EVENT_STATUS_ALIASES: Record<string, string> = {
+  future: "upcoming", next: "upcoming", planned: "upcoming", scheduled: "upcoming",
+  current: "ongoing", active: "ongoing", now: "ongoing", live: "ongoing", in_progress: "ongoing",
+  finished: "past", completed: "past", ended: "past", previous: "past", any: "all",
+};
+
 const slug = (v: string): string => v.trim().toLowerCase().replace(/[\s-]+/g, "_");
 
 /**
@@ -190,6 +197,10 @@ export function normalizeArgAliases(tool: string, args: Record<string, unknown>)
   if (tool === "list_events" && typeof args.type === "string") {
     const v = slug(args.type);
     args.type = EVENT_TYPE_ALIASES[v] ?? v;
+  }
+  if (tool === "list_events" && typeof args.status === "string") {
+    const v = slug(args.status);
+    args.status = EVENT_STATUS_ALIASES[v] ?? v;
   }
   if (tool === "search_stories" && typeof args.category === "string") {
     const words = slug(args.category).split(/[^a-z]+/).filter(Boolean);

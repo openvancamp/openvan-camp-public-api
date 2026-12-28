@@ -1492,7 +1492,8 @@ paths:
       - name: destination
         in: query
         required: true
-        description: ISO alpha-2 code, slug or zone code of the destination.
+        description: ISO alpha-2 code, slug or zone code of the destination; a large city (Miami) means
+          its country.
         schema:
           type: string
         example: TR
@@ -1533,7 +1534,7 @@ paths:
         in: query
         required: true
         description: Countries in travel order, comma separated ISO alpha-2 codes, slugs or zone codes.
-          Up to 12.
+          Up to 12. A large city (Miami) means its country; anything not recognised is listed in meta.unknown.
         schema:
           type: string
         example: RU,GE,TR
