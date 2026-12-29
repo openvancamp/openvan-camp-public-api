@@ -453,7 +453,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Travel Weather In A Country",
       description:
-        "How suitable the weather in a whole country is for travelling and sleeping in a campervan, as a 0-100 score: overall travel score, sleep score, solar panel yield, driving conditions, awning safety, condensation risk, a 7-day forecast, and the 3 best and 3 toughest cities for the coming week. Country-level: for a named city use get_city_travel_weather. Use it when someone asks what the weather is like in a country, where in a country it is warmer, colder or sunnier, which of its cities are best or worst this week, or whether it is too cold or rainy to sleep in a van there now.",
+        "How suitable the weather in a whole country is for travelling and sleeping in a campervan, as a 0-100 score: overall travel score, sleep score, solar panel yield, driving conditions, awning safety, condensation risk, official weather warnings of the national service, a 7-day forecast, and the 3 best and 3 toughest cities for the coming week. Country-level: for a named city use get_city_travel_weather. Use it when someone asks what the weather is like in a country, where in a country it is warmer, colder or sunnier, which of its cities are best or worst this week, or whether it is too cold or rainy to sleep in a van there now.",
       inputSchema: getVanSkyWeatherInput,
       annotations: readOnlyAnnotations("Travel Weather In A Country"),
       _meta: toolUiMeta(WIDGETS.weather, "Checking travel weather…", "Travel weather ready"),
@@ -465,7 +465,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Travel Weather In A City",
       description:
-        "How suitable the weather in one city or town is for travelling and sleeping in a campervan, as a 0-100 score for today and for the coming 7 days, with the city's place among the cities of its country this week, comfortable days, the best stretch and the worst day, a 7-day forecast with day and night temperature and rain, today's score breakdown (thermal, sunshine, precipitation, wind), sleep, driving and solar scores and ready-made advice. Use this, not get_country_travel_weather, when the user names a place (Barcelona, Málaga, Alicante). Use it for the weather in one named city, town or place today, tomorrow or this week.",
+        "How suitable the weather in one city or town is for travelling and sleeping in a campervan, as a 0-100 score for today and for the coming 7 days, with the city's place among the cities of its country this week, comfortable days, the best stretch and the worst day, a 7-day forecast with day and night temperature and rain, today's score breakdown (thermal, sunshine, precipitation, wind), sleep, driving and solar scores, official weather warnings of the national service and ready-made advice. Use this, not get_country_travel_weather, when the user names a place (Barcelona, Málaga, Alicante). Use it for the weather in one named city, town or place today, tomorrow or this week.",
       inputSchema: getCityWeatherInput,
       annotations: readOnlyAnnotations("Travel Weather In A City"),
       _meta: toolUiMeta(WIDGETS.weather, "Checking travel weather…", "Travel weather ready"),

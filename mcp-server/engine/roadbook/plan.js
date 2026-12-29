@@ -1491,6 +1491,11 @@ export function buildPlan(payload, inputs, visa, env) {
         return { date, t: null, score: null, forecast: false };
     }
 
+    /** Город VanSky для <ov-weather-alert>: «PY.encarnacion». */
+    function alertPlace(city) {
+        return city.slug ? `${city.cc}.${city.slug}` : null;
+    }
+
     function cityWeather(city, from, back = false) {
         const first = start ? (from || start) : addDays(env.today, 1);
         const cells = Array.from({ length: 7 }, (_, k) => cellAt(city, addDays(first, k)));
@@ -1509,7 +1514,11 @@ export function buildPlan(payload, inputs, visa, env) {
         known.forEach((c) => { c.pass = hereFrom !== null && c.date.getTime() >= hereFrom && c.date.getTime() <= hereTo; });
 
         // url — страница города в VanSky (только у городов, по которым там есть прогноз)
-        return { name: city.name, cc: city.cc, km: city.km, url: payload.weatherLinks?.[cityKey(city)] || null, night: city.night || null, lastNight: !!city.lastNight, cells: known, best: best ? best.date : null, later: !known.length };
+        // at — место для <ov-weather-alert>, alertFrom — с какого дня предупреждение касается поездки;
+        // дальше прогноза предупреждений не бывает
+        const forecast = known.find(c => c.forecast);
+
+        return { at: forecast ? alertPlace(city) : null, alertFrom: forecast ? formatLocalDate(forecast.date) : null, name: city.name, cc: city.cc, km: city.km, url: payload.weatherLinks?.[cityKey(city)] || null, night: city.night || null, lastNight: !!city.lastNight, cells: known, best: best ? best.date : null, later: !known.length };
     }
 
     const forecastDates = [...new Set(Object.values(payload.weather || {}).flatMap(days => days.map(d => d.date)))].sort();
@@ -1626,7 +1635,7 @@ export function buildPlan(payload, inputs, visa, env) {
             : weatherCities.map(c => ({ c, dist: Math.abs(c.km - km) })).sort((a, b) => a.dist - b.dist)[0];
         const cell = w ? cityWeather(w.c, date).cells[0] : null;
 
-        return cell && cell.t !== null ? cell : null;
+        return cell && cell.t !== null ? { ...cell, at: cell.forecast ? alertPlace(w.c) : null, day: formatLocalDate(cell.date) } : null;
     };
     days.forEach((x) => {
         x.w = nightWeather(x.last ? endCity : x.point, x.to, x.date);

@@ -15,7 +15,43 @@ const ForecastDaySchema = z.object({
   weather_code: z.number().nullable().optional(),
 });
 
+/** Официальные предупреждения метеослужб: действующие и те, что начнутся в ближайшие 48 часов. */
+const AlertsSchema = z
+  .array(
+    z.object({
+      type: z.string(),
+      severity: z.string(),
+      title: z.string(),
+      in_force: z.boolean(),
+      starts_at: z.string(),
+      ends_at: z.string(),
+      cities: z.number().nullable().optional(),
+      text: z.string().nullable().optional(),
+      issuer: z.string().nullable().optional(),
+      url: z.string().nullable().optional(),
+    })
+  )
+  .nullable()
+  .optional()
+  .catch([]);
+type Alerts = z.infer<typeof AlertsSchema>;
+
+/** Предупреждения первыми в тексте ответа: они важнее балла. Без указаний модели — правило каталогов. */
+function alertLines(alerts: Alerts): string[] {
+  if (!alerts?.length) return [];
+  return [
+    "",
+    "OFFICIAL WEATHER WARNINGS of the national service (the travel score does not include them):",
+    ...alerts.slice(0, 5).map((a) => `  - ${a.title} [${a.severity}], ${a.in_force ? "in force" : `from ${a.starts_at}`} until ${a.ends_at}${a.cities ? `, ${a.cities} cities` : ""}${a.issuer ? ` — ${a.issuer}` : ""}${a.url ? ` ${a.url}` : ""}`),
+    "",
+  ];
+}
+
+const compactAlerts = (alerts: Alerts) =>
+  (alerts ?? []).slice(0, 5).map((a) => ({ type: a.type, severity: a.severity, title: a.title, in_force: a.in_force, starts_at: a.starts_at, ends_at: a.ends_at, cities: a.cities ?? null, issuer: a.issuer ?? null, url: a.url ?? null }));
+
 const VanSkyCountrySchema = z.object({
+  alerts: AlertsSchema,
   code: z.string(),
   region: z.string().optional(),
   is_coastal: z.boolean().optional(),
@@ -106,7 +142,7 @@ export const getVanSkyWeatherInput = {
 
 export async function getVanSkyWeather({ country_code, locale }: { country_code: string; locale?: string }) {
   const cc = country_code.toLowerCase();
-  const raw = await apiGet(`/api/vansky/weather/${cc}`);
+  const raw = await apiGet(`/api/vansky/weather/${cc}`, { locale: locale ?? "en" });
   const parsed = z.object({ data: VanSkyCountrySchema }).safeParse(raw);
 
   if (!parsed.success) {
@@ -119,13 +155,14 @@ export async function getVanSkyWeather({ country_code, locale }: { country_code:
   const d = parsed.data.data;
   const lines = [
     `OpenVan.camp travel weather for ${d.code.toUpperCase()} — ${d.score_label} (campervan travel score)`,
+    ...alertLines(d.alerts),
     `  Van score:   ${d.van_score}/100`,
     `  Sleep score: ${d.sleep_score}/100`,
     d.drive_score != null ? `  Drive score: ${d.drive_score}/100` : null,
     d.solar_kwh != null ? `  Solar yield: ${d.solar_kwh.toFixed(1)} kWh/day (per 1kW panel)` : null,
     d.awning_status ? `  Awning:      ${d.awning_status}` : null,
     d.condensation_risk ? `  Condensation risk: ${d.condensation_risk}` : null,
-  ].filter(Boolean);
+  ].filter((l) => l !== null && l !== undefined && (l as unknown) !== false);
 
   if (d.weather) {
     const w = d.weather;
@@ -162,6 +199,7 @@ export async function getVanSkyWeather({ country_code, locale }: { country_code:
       drive_score: d.drive_score ?? null,
       solar_kwh: d.solar_kwh ?? null,
       sea_temp: d.marine?.sea_temp ?? null,
+      alerts: compactAlerts(d.alerts),
       awning: d.awning_status ?? null,
       condensation: d.condensation_risk ?? null,
       today: {
@@ -313,6 +351,7 @@ const CityWeatherSchema = z.object({
     solar_kwh: z.number().nullable().optional(),
     awning_status: z.string().nullable().optional(),
     condensation_risk: z.string().nullable().optional(),
+    alerts: AlertsSchema,
     weather: z
       .object({
         temp_day: z.number().nullable().optional(),
@@ -412,6 +451,7 @@ export async function getCityWeather({ city, country_code, locale }: { city: str
 
   const lines = [
     `OpenVan.camp travel weather for ${d.city_name}, ${d.country_name ?? d.country_code}`,
+    ...alertLines(d.alerts),
     `  Today:       ${d.van_score}/100 (${d.score_label ?? labelOf(d.van_score)})`,
     d.week_score != null ? `  Next 7 days: ${d.week_score}/100 (${d.week_label ?? labelOf(d.week_score)})` : null,
     d.rank ? `  Place in the country this week: ${d.rank.position} of ${d.rank.total} cities` : null,
@@ -431,7 +471,7 @@ export async function getCityWeather({ city, country_code, locale }: { city: str
     tips.length ? `\nAdvice:\n${tips.map((t) => `  - ${t}`).join("\n")}` : null,
     others.length ? `\nOther places with a similar name: ${others.join("; ")}` : null,
     `\nDetails: ${d.url}\nHow the score is calculated: ${SITE}/api/vansky/methodology`,
-  ].filter(Boolean);
+  ].filter((l) => l !== null && l !== undefined && (l as unknown) !== false);
 
   return {
     content: [{ type: "text" as const, text: lines.join("\n") }],
@@ -450,6 +490,7 @@ export async function getCityWeather({ city, country_code, locale }: { city: str
       drive_score: d.drive_score ?? null,
       solar_kwh: d.solar_kwh ?? null,
       sea_temp: d.marine?.sea_temp ?? null,
+      alerts: compactAlerts(d.alerts),
       awning: d.awning_status ?? null,
       condensation: d.condensation_risk ?? null,
       today: { temp_day: w.temp_day ?? null, temp_night: w.temp_night ?? null, precip_prob: w.precip_prob_max ?? null, wind_gusts: w.wind_gusts_max ?? null, weather_code: w.weather_code ?? null },

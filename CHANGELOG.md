@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-29
+
+### Added — API 1.12.0
+- `GET /api/vansky/weather/{code}` and `/{code}/{city}`: `alerts` — official warnings of national weather services, in
+  force or starting within 48 hours: type, severity (`caution`, `severe`), title in the requested language, start and
+  end in local time, original text, issuer and link. An empty list does not mean there is no danger: not every service
+  publishes its warnings.
+- When a warning makes an awning unsafe (wind, thunderstorm, heavy rain and similar), a city's `awning_status` is
+  `danger` and the advice says why.
+
+### Added — MCP v0.16.0
+- `get_country_travel_weather`, `get_city_travel_weather`, `get_country_travel_brief`: official weather warnings come
+  with the weather and are shown on the weather card.
+
 ## 2026-12-28
 
 ### Fixed — MCP v0.15.7

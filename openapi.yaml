@@ -27,7 +27,7 @@ info:
     Pass `?source=<integration-domain>` for attribution tracking; a contact can go in the User-Agent (`MyApp/1.0
     (+https://site; dev@mail)`). If the server is ever overloaded, requests with `source` are served first
     and requests without it may receive 503 with Retry-After.'
-  version: 1.11.1
+  version: 1.12.0
   termsOfService: https://openvan.camp/en/terms
   contact:
     name: OpenVan.camp
@@ -424,7 +424,8 @@ paths:
       operationId: getVanSkyCountryWeather
       summary: Get VanSky weather suitability for one country
       description: Returns detailed VanSky weather suitability data for one ISO 3166-1 alpha-2 country
-        code.
+        code, with official weather warnings of the national service in force or starting within 48 hours
+        (alerts). An empty alerts list does not mean there is no danger.
       parameters:
       - $ref: '#/components/parameters/CountryCode'
       - $ref: '#/components/parameters/Locale'
@@ -519,11 +520,12 @@ paths:
       description: 'Everything the city page shows: today''s score (van_score, today_score) and the score
         of the coming 7 days (week_score), the city''s place among the cities of its country this week
         (rank), comfortable days, the worst day and the best 3-day window, sleep, driving, solar and sea
-        scores, current weather with local sunrise and sunset, sea and air quality, recommendations as
-        text, and a 7-day forecast where every day has its score broken down (sub_scores, weighted_score,
-        adjustments). include=hourly adds the forecast in 3-hour steps and the daily sea temperature.
-        The formula is at /api/vansky/methodology. Only precomputed data; find the city slug with the
-        VanSky URL (e.g. /en/vansky/spain/catalonia-region/barcelona → barcelona) or with /api/vansky/weather/{code}/cities.'
+        scores, current weather with local sunrise and sunset, sea and air quality, official weather warnings
+        in force or starting within 48 hours (alerts; an empty list does not mean there is no danger),
+        recommendations as text, and a 7-day forecast where every day has its score broken down (sub_scores,
+        weighted_score, adjustments). include=hourly adds the forecast in 3-hour steps and the daily sea
+        temperature. The formula is at /api/vansky/methodology. Only precomputed data; find the city slug
+        with the VanSky URL (e.g. /en/vansky/spain/catalonia-region/barcelona → barcelona) or with /api/vansky/weather/{code}/cities.'
       parameters:
       - $ref: '#/components/parameters/CountryCode'
       - name: city
@@ -2974,6 +2976,54 @@ components:
         text:
           type: string
           description: The message in the requested locale, numbers in metric units (°C, km/h, m).
+    WeatherAlert:
+      type: object
+      description: 'Official warning of a national weather service, in force or starting within 48 hours.
+        An empty list does not mean there is no danger: not every service publishes its warnings.'
+      properties:
+        type:
+          type: string
+          example: thunder
+          description: thunder, wind, rain, heat, cold, ice, snow, flood, fog, cyclone, tornado, hail,
+            coastal, dust, fire, avalanche, air, other
+        severity:
+          type: string
+          enum:
+          - caution
+          - severe
+        title:
+          type: string
+          description: Short title in the requested language
+        gusts_kmh:
+          type: number
+          nullable: true
+        in_force:
+          type: boolean
+        starts_at:
+          type: string
+          format: date-time
+          description: Local time of the place with its UTC offset
+        ends_at:
+          type: string
+          format: date-time
+        cities:
+          type: integer
+          nullable: true
+          description: How many cities of the country it covers (country endpoint only)
+        text:
+          type: string
+          nullable: true
+          description: Original text of the weather service
+        text_lang:
+          type: string
+          nullable: true
+        issuer:
+          type: string
+          nullable: true
+          description: Weather service that issued it
+        url:
+          type: string
+          nullable: true
     VanSkyCountry:
       type: object
       properties:
@@ -3066,6 +3116,10 @@ components:
           type: string
           format: date-time
           nullable: true
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeatherAlert'
     VanSkyCountriesResponse:
       type: object
       properties:
@@ -4657,6 +4711,10 @@ components:
         fetched_at:
           type: string
           nullable: true
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeatherAlert'
     VanSkyCityRankEntry:
       type: object
       properties:

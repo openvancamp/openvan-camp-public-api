@@ -53,7 +53,7 @@ function compact(sc: Dict | undefined, key: string): Dict | null {
   if (!sc) return null;
   switch (key) {
     case "weather":
-      return { score: sc.score, week_score: sc.week_score, label: sc.label, today: sc.today, sea_temp: sc.sea_temp,
+      return { score: sc.score, week_score: sc.week_score, label: sc.label, today: sc.today, sea_temp: sc.sea_temp, alerts: (sc.alerts ?? []).slice(0, 3),
         best: (sc.cities?.best ?? []).slice(0, 3).map((c: Dict) => ({ name: c.name, temp_day: c.temp_day, score: c.score })),
         worst: (sc.cities?.worst ?? []).slice(0, 2).map((c: Dict) => ({ name: c.name, temp_day: c.temp_day, score: c.score })) };
     case "fuel":

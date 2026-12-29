@@ -149,6 +149,7 @@ function render(d){
   var fc=(d.forecast||[]).slice(0,7);
   if(fc.length){h+='<div class="fc">';fc.forEach(function(f){h+='<div><div class="d">'+E(dow(f.date))+'</div><div class="i">'+(f.weather_code!=null?wIcon(f.weather_code,20):'<b style="font-size:13px;color:'+(LABEL_COLOR[f.label]||"inherit")+'">'+f.score+'</b>')+'</div><div class="t">'+deg(f.temp_day)+'</div>'+(f.temp_night!=null?'<div class="n">'+deg(f.temp_night)+'</div>':'')+'<div class="bar" title="'+(f.score||"")+'" style="background:'+(LABEL_COLOR[f.label]||"var(--ov-border)")+'"></div></div>'});h+='</div>'}
   var notes=[];
+  (d.alerts||[]).slice(0,3).forEach(function(a){notes.push(a.title+" · "+hm(a.starts_at.slice(0,19))+" – "+hm(a.ends_at.slice(0,19)))});
   if(d.awning==="caution")notes.push(t("awning_caution"));if(d.awning==="danger"||d.awning==="unsafe")notes.push(t("awning_danger"));
   if(d.condensation==="high")notes.push(t("cond_high"));if(d.condensation==="medium")notes.push(t("cond_medium"));
   if(notes.length){h+='<div class="notes">';notes.forEach(function(n){h+='<div class="note">• '+E(n)+'</div>'});h+='</div>'}

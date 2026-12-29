@@ -5,7 +5,7 @@ Add `source=<your-app>` and, where text is returned, `locale=<en|ru|de|fr|es|pt|
 
 | Endpoint | Description | Coverage |
 |----------|-------------|----------|
-| `GET /api/fuel/prices` | Retail fuel prices (gasoline, diesel, LPG, E85) | 170+ countries |
+| `GET /api/fuel/prices` | Retail fuel prices (gasoline, diesel, LPG, E85) | 190+ countries |
 | `POST /api/route-cost` | Fuel cost for a route of 2–10 waypoints, per-country prices | — |
 | `POST /api/roadbook/from-places` | Whole-trip roadbook from 2–10 place names: day-by-day plan, budget, per-country entry and vehicle rules; returns a shareable page | — |
 | `GET /api/roadbook/{code}/status` | Build status of a roadbook (poll until `ready`) | — |
@@ -29,8 +29,8 @@ Add `source=<your-app>` and, where text is returned, `locale=<en|ru|de|fr|es|pt|
 | `GET /api/vanbasket/compare?from=DE&to=TR` | Compare food costs between two countries | — |
 | `GET /api/vanbasket/countries/{code}` | Single country + historical snapshots | — |
 | `GET /api/vansky/weather` | Vanlife weather suitability scores (0–100) with 7-day forecast | 160+ countries |
-| `GET /api/vansky/weather/{code}` | One country, with marine and solar data | — |
-| `GET /api/vansky/weather/{code}/{city}` | One city as on its page: today and the week, place in the country, per-day score breakdown, worst day, air quality, recommendations (`include=hourly` for 3-hour steps) | — |
+| `GET /api/vansky/weather/{code}` | One country, with marine and solar data and official weather warnings (`alerts`: in force or starting within 48 hours; an empty list does not mean there is no danger) | — |
+| `GET /api/vansky/weather/{code}/{city}` | One city as on its page: today and the week, place in the country, per-day score breakdown, worst day, air quality, official weather warnings (`alerts`), recommendations (`include=hourly` for 3-hour steps) | — |
 | `GET /api/vansky/weather/{code}/cities` | Cities of a country ranked by the week score (as on the site) or today | — |
 | `GET /api/vansky/ranking` | Countries ranked by the week score or today, by region | 160+ countries |
 | `GET /api/vansky/methodology` | How the VanSky score is calculated: curves, weights, adjustments — recompute it yourself | — |
