@@ -349,6 +349,10 @@ export interface RoadbookInputs {
   plates?: string;
   weight?: "le35" | "gt35";
   vehicle_class?: "car" | "van" | "heavy";
+  /** Vehicle height in metres, 1–5. Changes the toll and ferry prices only, not the route. */
+  height?: number;
+  /** Vehicle length in metres, 2–25. Changes the toll and ferry prices only, not the route. */
+  length?: number;
   fuel?: string;
   /** Consumption, litres per 100 km. */
   cons?: number;

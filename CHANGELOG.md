@@ -2,6 +2,13 @@
 
 ## 2026-12-30
 
+### Added — MCP v0.18.0
+- `plan_road_trip`: optional `height` (1–5 m) and `length` (2–25 m). Tolls and ferries priced by vehicle size use the
+  matching category in the budget. The sizes change the price only, not the route.
+
+### Added — API 1.13.1, JS SDK 1.7.1
+- `POST /api/roadbook/from-places`: `inputs.height` and `inputs.length` are documented and typed.
+
 ### Added — API 1.13.0
 - `GET /api/tolls/route`: optional `height` (1–5 m) and `length` (2–25 m). Where the operator prices by height or
   length, the matching category is used. The sizes change the price only, not the route, and come back in

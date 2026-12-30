@@ -49,6 +49,8 @@ export const planRoadTripInput = {
     .enum(["car", "van", "heavy"])
     .default("van")
     .describe("car; van = campervan/motorhome up to 3.5 t (default); heavy = over 3.5 t."),
+  height: z.number().min(1).max(5).optional().describe("Vehicle height in metres (1–5). Where the operator prices by height, the matching category is used. It changes the toll and ferry prices only, not the route. Without sizes a van is 2.65 m high and 6 m long."),
+  length: z.number().min(2).max(25).optional().describe("Vehicle length in metres (2–25). Matters on ferries and bridges priced by length. It changes the price only, not the route."),
   fuel: z.string().optional().describe("Fuel, e.g. diesel, gasoline, lpg."),
   consumption: z.number().min(1).max(60).optional().describe("Consumption, litres per 100 km."),
   tank: z.number().min(10).max(2000).optional().describe("Tank volume, litres."),
@@ -69,6 +71,8 @@ type Args = {
   plates?: string;
   weight?: "le35" | "gt35";
   vehicle_class: "car" | "van" | "heavy";
+  height?: number;
+  length?: number;
   fuel?: string;
   consumption?: number;
   tank?: number;
@@ -180,6 +184,8 @@ function tripInputs(args: Args, rb: RoadbookTextsResponse, currency: string) {
     plates: args.plates?.toUpperCase(),
     weight: args.weight ?? (args.vehicle_class === "heavy" ? "gt35" : undefined),
     vehicle_class: args.vehicle_class ?? "van",
+    height: args.height,
+    length: args.length,
     fuel,
     cons: consumption,
     tank: args.tank,

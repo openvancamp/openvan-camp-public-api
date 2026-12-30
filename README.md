@@ -431,6 +431,8 @@ curl -X POST "https://openvan.camp/api/roadbook/from-places?source=your-app" \
 curl https://openvan.camp/api/roadbook/wqhk8/status
 ```
 
+`inputs.height` and `inputs.length` (metres) set the vehicle size for tolls and ferries priced by size; without them a van is 2.65 m high and 6 m long. They change the price, not the route.
+
 10 roadbooks per minute per IP. The MCP tool `plan_road_trip` does all of this and returns the plan itself.
 
 ---

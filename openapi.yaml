@@ -27,7 +27,7 @@ info:
     Pass `?source=<integration-domain>` for attribution tracking; a contact can go in the User-Agent (`MyApp/1.0
     (+https://site; dev@mail)`). If the server is ever overloaded, requests with `source` are served first
     and requests without it may receive 503 with Retry-After.'
-  version: 1.13.0
+  version: 1.13.1
   termsOfService: https://openvan.camp/en/terms
   contact:
     name: OpenVan.camp
@@ -987,6 +987,21 @@ paths:
                       - van
                       - heavy
                       default: van
+                    height:
+                      type: number
+                      minimum: 1
+                      maximum: 5
+                      description: Vehicle height in metres. Where the operator prices by height, the
+                        matching category is used. Changes the toll and ferry prices only, not the route.
+                        Without sizes a van is 2.65 m high and 6 m long.
+                      example: 2.9
+                    length:
+                      type: number
+                      minimum: 2
+                      maximum: 25
+                      description: Vehicle length in metres, for ferries and bridges priced by length.
+                        Changes the price only, not the route.
+                      example: 7.2
                     fuel:
                       type: string
                       example: diesel
