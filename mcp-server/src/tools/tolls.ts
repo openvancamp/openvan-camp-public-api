@@ -56,6 +56,8 @@ export const estimateRouteTollsInput = {
     .max(10)
     .describe('2-10 place names in travel order: cities or countries (a country means its capital), e.g. ["Rome", "Paris"].'),
   vehicle_class: VehicleClass,
+  height: z.number().min(1).max(5).optional().describe("Vehicle height in metres (1–5). Where the operator prices by height, the matching category is used. It changes the price only, not the route. Without sizes a van is 2.65 m high and 6 m long."),
+  length: z.number().min(2).max(25).optional().describe("Vehicle length in metres (2–25). Matters on ferries and bridges priced by length. It changes the price only, not the route."),
   locale: z.string().optional().describe("Language of bridge/section names: en, ru, de, fr, es, pt, tr."),
 };
 
@@ -65,6 +67,7 @@ type RouteTolls = {
   unchecked_countries?: string[];
   distance_km: number;
   vehicle_class: string;
+  vehicle_dimensions?: { height?: number; length?: number } | null;
   total_eur: number | null;
   range_eur: { min: number; max: number } | null;
   partial: boolean;
@@ -75,15 +78,19 @@ type RouteTolls = {
 export async function estimateRouteTolls({
   waypoints,
   vehicle_class = "van",
+  height,
+  length,
   locale,
 }: {
   waypoints: string[];
   vehicle_class?: "car" | "van" | "heavy";
+  height?: number;
+  length?: number;
   locale?: string;
 }) {
   let data: RouteTolls;
   try {
-    data = await apiGet<RouteTolls>("/api/tolls/route", { waypoints: waypoints.join("|"), vehicle_class, locale });
+    data = await apiGet<RouteTolls>("/api/tolls/route", { waypoints: waypoints.join("|"), vehicle_class, height, length, locale });
   } catch (e) {
     if (e instanceof OpenVanApiError && e.status !== 429) {
       const body = (e.body ?? {}) as { message?: string; error?: string; points?: Array<{ name: string; country_code?: string | null }> };
@@ -129,11 +136,15 @@ export async function estimateRouteTolls({
     ? `\n\nNOT EXACT, tell the user: ${approx.map((p) => `"${p.requested}" is not on the map, the route goes to ${p.approximate}`).join("; ")}.`
     : "";
 
+  const dims = data.vehicle_dimensions;
+  const size = [dims?.height ? `, height ${dims.height} m` : "", dims?.length ? `, length ${dims.length} m` : ""].join("");
+
   const card = {
     mode: "route",
     points: data.points?.length ? data.points.map((p) => ({ name: p.name, country_code: p.country_code })) : data.waypoints.map((w) => ({ name: w, country_code: null })),
     distance_km: data.distance_km,
     vehicle_class: data.vehicle_class,
+    vehicle_dimensions: dims ?? null,
     total_eur: data.total_eur,
     range_eur: data.range_eur,
     partial: data.partial,
@@ -152,7 +163,7 @@ export async function estimateRouteTolls({
   };
 
   return withCard(card, text(
-    `Tolls ${resolved} (${data.distance_km} km, vehicle_class=${data.vehicle_class}): about €${data.total_eur ?? 0}, range ${range}.\n` +
+    `Tolls ${resolved} (${data.distance_km} km, vehicle_class=${data.vehicle_class}${size}): about €${data.total_eur ?? 0}, range ${range}.\n` +
       (lines.length ? lines.join("\n") : "No toll sections, vignettes or toll bridges found on this route.") +
       partial +
       inexact +

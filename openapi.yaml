@@ -1203,6 +1203,27 @@ paths:
           - van
           - heavy
           default: van
+      - name: height
+        in: query
+        required: false
+        description: Vehicle height in metres (1–5). Where the operator prices by height, the matching
+          category is used. It changes the price only, not the route. Without sizes a van is 2.65 m high
+          and 6 m long.
+        schema:
+          type: number
+          minimum: 1
+          maximum: 5
+        example: 3.1
+      - name: length
+        in: query
+        required: false
+        description: Vehicle length in metres (2–25). Matters on ferries and bridges priced by length.
+          It changes the price only, not the route.
+        schema:
+          type: number
+          minimum: 2
+          maximum: 25
+        example: 7.4
       - name: locale
         in: query
         required: false
@@ -3678,6 +3699,15 @@ components:
           type: integer
         vehicle_class:
           type: string
+        vehicle_dimensions:
+          type: object
+          nullable: true
+          properties:
+            height:
+              type: number
+            length:
+              type: number
+          description: Sizes used for the price, in metres, as sent in the request. null = none were sent.
         route_countries:
           type: array
           items:

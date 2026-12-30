@@ -243,14 +243,28 @@ class Tolls(_Resource):
         """Toll reference for one country: rates, vignettes, concession sections, bridges and tunnels."""
         return self.client.get(f"/api/tolls/countries/{code.upper()}", {"locale": locale})
 
-    def route(self, waypoints: Sequence[str], vehicle_class: str = "van", locale: Optional[str] = None) -> JSON:
+    def route(
+        self,
+        waypoints: Sequence[str],
+        vehicle_class: str = "van",
+        locale: Optional[str] = None,
+        height: Optional[float] = None,
+        length: Optional[float] = None,
+    ) -> JSON:
         """Toll cost for a route of 2–10 place names as a EUR range.
 
         Check ``partial`` and ``unknown_countries``: a country without data is not a free country.
+        ``height`` and ``length`` (metres) change the price where the operator charges by size.
         """
         return self.client.get(
             "/api/tolls/route",
-            {"waypoints": "|".join(waypoints), "vehicle_class": vehicle_class, "locale": locale},
+            {
+                "waypoints": "|".join(waypoints),
+                "vehicle_class": vehicle_class,
+                "height": height,
+                "length": length,
+                "locale": locale,
+            },
         )
 
 

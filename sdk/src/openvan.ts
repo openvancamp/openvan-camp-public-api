@@ -385,15 +385,19 @@ class TollsResource {
   /**
    * Toll cost for a route of 2–10 place names as a EUR range.
    * Check `partial` and `unknown_countries`: a country without data is not a free country.
+   * `size` (metres) changes the price where the operator charges by height or length; the route stays the same.
    */
   async route(
     waypoints: string[],
     vehicleClass: TollVehicleClass = "van",
-    locale?: Locale
+    locale?: Locale,
+    size: { height?: number; length?: number } = {}
   ): Promise<unknown> {
     return this.client.get("/api/tolls/route", {
       waypoints: waypoints.join("|"),
       vehicle_class: vehicleClass,
+      height: size.height,
+      length: size.length,
       locale,
     });
   }

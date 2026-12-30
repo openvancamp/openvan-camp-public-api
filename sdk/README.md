@@ -246,7 +246,7 @@ const { stories } = await ov.stories.list({
 |---|---|
 | `.countries(locale?)` | Countries with toll data |
 | `.country(code, locale?)` | Rates by vehicle class, vignettes, concession sections, bridges and tunnels |
-| `.route(waypoints, vehicleClass?, locale?)` | EUR range for 2–10 place names; `vehicleClass` = `car`, `van` (default, up to 3.5 t), `heavy` |
+| `.route(waypoints, vehicleClass?, locale?, { height?, length? })` | EUR range for 2–10 place names; `vehicleClass` = `car`, `van` (default, up to 3.5 t, 2.65 × 6 m), `heavy`; sizes in metres change the price where the operator charges by height or length |
 
 A route with `partial: true` lists countries without data in `unknown_countries` — they are not free.
 

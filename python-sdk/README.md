@@ -76,7 +76,7 @@ basket = pd.DataFrame.from_dict(ov.basket.list(), orient="index")
 | `ov.currency` | `rates()`, `convert(amount, from_currency, to_currency)` |
 | `ov.basket` | `list()`, `country(code)`, `compare(from_country, to_country)` — food cost index |
 | `ov.weather` | `score(code)`, `all()`, `top(limit)` — VanSky weather suitability |
-| `ov.tolls` | `countries()`, `country(code)`, `route(waypoints, vehicle_class)` |
+| `ov.tolls` | `countries()`, `country(code)`, `route(waypoints, vehicle_class, height=, length=)` |
 | `ov.visa` | `check(passport, destination)`, `route(countries, passports)`, `passport(code)`, `vehicle(place)` |
 | `ov.holidays` | `countries()`, `country(code, from_=, to=, kind=)` |
 | `ov.hazards` | `country(code)`, `fires((min_lon, min_lat, max_lon, max_lat))` |

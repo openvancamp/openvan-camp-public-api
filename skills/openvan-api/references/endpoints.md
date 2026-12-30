@@ -10,7 +10,7 @@ Add `source=<your-app>` and, where text is returned, `locale=<en|ru|de|fr|es|pt|
 | `POST /api/roadbook/from-places` | Whole-trip roadbook from 2–10 place names: day-by-day plan, budget, per-country entry and vehicle rules; returns a shareable page | — |
 | `GET /api/roadbook/{code}/status` | Build status of a roadbook (poll until `ready`) | — |
 | `GET /api/tolls/countries` | Toll roads by country: payment system, per-km rates by vehicle class, vignettes | 110+ countries |
-| `GET /api/tolls/route` | Toll cost for a route of 2–10 place names (car, van, heavy), EUR range | — |
+| `GET /api/tolls/route` | Toll cost for a route of 2–10 place names (car, van, heavy; optional `height` and `length` in metres), EUR range | — |
 | `GET /api/holidays/countries/{code}?from=&to=` | Public holidays, school holidays (regional) and peak traffic days | 210+ countries |
 | `GET /api/hazards/countries/{code}` | UK FCDO travel advice level and current GDACS natural disasters | — |
 | `GET /api/hazards/fires?bbox=` | NASA FIRMS active fires of the last 48 hours in a bounding box (up to 10°×10°) | worldwide |

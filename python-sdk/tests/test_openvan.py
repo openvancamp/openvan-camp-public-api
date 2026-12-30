@@ -145,6 +145,14 @@ class OpenVanTest(unittest.TestCase):
         query = parse_qs(urlparse(calls[0].full_url).query)
         self.assertEqual(query["waypoints"], ["Rome|Paris"])
         self.assertEqual(query["vehicle_class"], ["heavy"])
+        self.assertNotIn("height", query)
+
+    def test_tolls_route_passes_sizes(self):
+        fake, calls = respond({"/api/tolls/route": {}})
+        with mock.patch("openvan.client.urlopen", fake):
+            OpenVan().tolls.route(["Copenhagen", "Odense"], height=3.1, length=7.4)
+        query = parse_qs(urlparse(calls[0].full_url).query)
+        self.assertEqual((query["height"], query["length"]), (["3.1"], ["7.4"]))
 
     def test_holidays_from_keyword(self):
         fake, calls = respond({"/api/holidays/countries/DE": {}})

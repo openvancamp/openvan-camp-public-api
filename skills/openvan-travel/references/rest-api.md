@@ -10,7 +10,7 @@ Full contract: <https://openvan.camp/docs.openapi>.
 | `get_fuel_prices` | `GET /api/fuel/prices?country=tr` (omit `country` for all) |
 | `compare_fuel_prices`, `find_cheapest_fuel` | `GET /api/fuel/prices`, then compare `prices[grade]` converted with `units[grade]` and `currencies[grade]` |
 | `get_toll_rates` | `GET /api/tolls/countries/{code}` |
-| `estimate_route_tolls` | `GET /api/tolls/route?waypoints=Rome|Paris&vehicle_class=van` (2–10 place names separated by `|`; `vehicle_class` is `car`, `van` or `heavy`) |
+| `estimate_route_tolls` | `GET /api/tolls/route?waypoints=Rome|Paris&vehicle_class=van` (2–10 place names separated by `|`; `vehicle_class` is `car`, `van` or `heavy`; optional `height` and `length` in metres) |
 | `check_visa_rules` | `GET /api/visa/check?passport=RU&destination=TR` |
 | `get_route_visa_rules` | `GET /api/visa/route?t=RU,GE,TR&p=RU` |
 | `get_vehicle_import_rules` | `GET /api/visa/vehicle/{country}` |
