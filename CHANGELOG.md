@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-30
+
+### Fixed — MCP v0.16.1
+- `get_ferry_schedule`: ferry ports are named in the language of the answer when OpenStreetMap or the nearest town has
+  a name in it.
+- `plan_road_trip`: the "Roads" row shows the known part of the tolls when only some of them could be checked; "no
+  data" is left for countries where nothing is known.
+
+### Data
+- Ferries: more official operator and ticket sites and more vehicle fares; the Sarikei – Daro line (Sarawak,
+  Malaysia) removed: a bridge has replaced it.
+
 ## 2026-12-29
 
 ### Added — API 1.12.0

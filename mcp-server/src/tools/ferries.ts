@@ -158,7 +158,7 @@ export const getFerryScheduleInput = {
   id: z.string().regex(/^[nwr][0-9]+$/, "n, w or r followed by digits").describe("Ferry line id from find_ferries, e.g. r5958961."),
 };
 
-type Endpoint = { name?: string; name_status?: string; cc?: string; near_city?: { name?: string; name_en?: string } | null };
+type Endpoint = { name?: string; names?: Record<string, string>; near?: boolean; name_status?: string; cc?: string; near_city?: { name?: string; name_en?: string } | null };
 type DetailResponse = FerryProps & { endpoints?: Endpoint[]; endpoint_status?: string; opening_hours?: string; interval?: string };
 type Direction = {
   from: string;
@@ -208,7 +208,8 @@ export async function getFerrySchedule({ id, locale }: { id: string; locale?: st
     const town = p.near_city?.name_en ?? null;
     const synthetic = p.name_status === "nearby_city" || /^Возле\s/u.test(p.name ?? "") || /\p{Script=Cyrillic}/u.test(p.name ?? "");
     return {
-      name: synthetic ? town : (p.name ?? town),
+      // Имя на языке ответа, если оно у причала или города своё; near — это ближайший город, а не причал.
+      name: (locale && p.names?.[locale]) || (synthetic ? town : (p.name ?? town)),
       country: p.cc || null,
       near_town: town,
     };

@@ -38,11 +38,14 @@ export function roadsRow(ctx) {
     if (!items.length && TOLL_TAGS_POOR.has(r.cc) && nearTollNetwork) {
         mode = 'unknown';
     }
-    if (unknownToll.has(r.cc)) {
+    // Плата проверена не вся, но часть известна: показываем её, как у остальных стран. Что итог может
+    // быть выше, пишет бюджет (roadsUnknown в plan.js). «Нет данных» — только когда суммы нет совсем.
+    const partly = unknownToll.has(r.cc);
+    if (partly && !tollSum && !vignette) {
         mode = 'unknown';
     } else if (vignette) {
         mode = 'vignette';
-    } else if (items.some(x => x.type === 'per_km' || x.type === 'section')) {
+    } else if (partly || items.some(x => x.type === 'per_km' || x.type === 'section')) {
         mode = 'toll';
     } else if (items.some(x => x.type === 'object')) {
         mode = 'bridges';
