@@ -32,7 +32,7 @@ echo "== Registries"
 check "npm @openvancamp/mcp-server latest" "$(npm view @openvancamp/mcp-server dist-tags.latest 2>/dev/null)" "$MCP_VERSION"
 check "npm @openvancamp/sdk latest" "$(npm view @openvancamp/sdk dist-tags.latest 2>/dev/null)" "$SDK_VERSION"
 check "PyPI openvan" "$(curl -sf https://pypi.org/pypi/openvan/json | jq -r .info.version)" "$PY_VERSION"
-check "MCP Registry $REGISTRY_NAME latest" "$(curl -sf "https://registry.modelcontextprotocol.io/v0.1/servers?search=${REGISTRY_NAME#*/}" \
+check "MCP Registry $REGISTRY_NAME latest" "$(curl -sf "https://registry.modelcontextprotocol.io/v0.1/servers?search=${REGISTRY_NAME#*/}&version=latest" \
   | jq -r --arg n "$REGISTRY_NAME" '.servers[] | select(.server.name == $n and ._meta."io.modelcontextprotocol.registry/official".isLatest) | .server.version')" "$MCP_VERSION"
 # Anonymous GitHub API calls share a 60/hour limit per runner IP and get 403 once it is used up;
 # with GH_TOKEN set (the workflow passes github.token) the limit is per token.
