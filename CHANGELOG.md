@@ -2,6 +2,20 @@
 
 ## 2026-12-30
 
+### Added — API 1.13.0
+- `GET /api/tolls/route`: optional `height` (1–5 m) and `length` (2–25 m). Where the operator prices by height or
+  length, the matching category is used. The sizes change the price only, not the route, and come back in
+  `vehicle_dimensions`. Without them a `van` is a campervan 2.65 m high and 6 m long.
+
+### Added — MCP v0.17.0
+- `estimate_route_tolls`: the same optional `height` and `length`.
+
+### Added — JS SDK 1.7.0, Python SDK 0.6.0
+- Toll route estimate: `height` and `length`.
+
+### Data
+- Toll roads: six more priced sections in France and updated prices in Argentina.
+
 ### Fixed — MCP v0.16.1
 - `get_ferry_schedule`: ferry ports are named in the language of the answer when OpenStreetMap or the nearest town has
   a name in it.
