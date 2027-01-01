@@ -3020,8 +3020,9 @@ components:
         type:
           type: string
           example: thunder
-          description: thunder, wind, rain, heat, cold, ice, snow, flood, fog, cyclone, tornado, hail,
-            coastal, dust, fire, avalanche, air, other
+          description: 'thunder, wind, rain, heat, cold, ice, snow, flood, fog, cyclone, tornado, hail,
+            coastal, dust, fire, avalanche, air, smoke, blizzard, frost, landslide, surge, rip, marine,
+            uv, volcano, tsunami, other. New values may be added: treat an unknown one as other'
         severity:
           type: string
           enum:
