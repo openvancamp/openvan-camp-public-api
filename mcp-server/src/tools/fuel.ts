@@ -30,6 +30,12 @@ const FuelCountrySchema = z.object({
   prices: z
     .record(z.string(), z.number().nullable())
     .optional(),
+  // Что написано на колонке и перевод на язык запроса. У пустого набора PHP отдаёт {}.
+  fuel_names: z
+    .record(z.string(), z.object({ name: z.string(), translation: z.string(), octane: z.number().nullable().optional() }))
+    .optional(),
+  // Какие ключи цен значит слово из запроса fuel в этой стране, лучшее первым.
+  fuel_match: z.array(z.string()).optional(),
   fetched_at: z.string().nullable().optional(),
   sources: z.array(z.string()).optional(),
   dual_pricing: z.lazy(() => DualPricingSchema),
@@ -121,6 +127,30 @@ function currencyOf(c: FuelCountry, fuelType: string): string {
 /** Единица конкретного грейда (liter, gallon, imperial_gallon, kg, m3), со страновой как запасной. */
 function unitOf(c: FuelCountry, fuelType: string): string {
   return c.units?.[fuelType] ?? c.unit;
+}
+
+/** Марки с ценой. Старый ключ premium повторяет gasoline_premium: второй строкой без названия его не показываем. */
+function pricedTypes(c: FuelCountry): FuelType[] {
+  return FUEL_TYPES.filter((ft) => c.prices?.[ft] != null && !(ft === "premium" && c.prices?.gasoline_premium != null));
+}
+
+/** Название с колонки и перевод для карточки; у старого ответа сайта их нет. */
+function namesOf(c: FuelCountry, fuelType: string) {
+  const n = c.fuel_names?.[fuelType];
+  return n ? { local_name: n.name, translation: n.translation, octane: n.octane ?? null } : {};
+}
+
+/** «Motorin = Diesel»; одно слово, если на колонке то же самое. */
+function pumpLabel(c: FuelCountry, fuelType: string): string {
+  const n = c.fuel_names?.[fuelType];
+  if (!n) return "";
+  return n.name.toLowerCase() === n.translation.toLowerCase() ? n.name : `${n.name} = ${n.translation}`;
+}
+
+/** «, at the pump: Motorin» для строки рейтинга. */
+function atPump(c: FuelCountry, fuelType: string): string {
+  const n = c.fuel_names?.[fuelType]?.name;
+  return n ? `, at the pump: ${n}` : "";
 }
 
 export const FUEL_TYPES = [
@@ -229,7 +259,7 @@ export function fuelCountryName(code: string, fallback: string, locale = "en"): 
 
 export async function fetchFuelAndRates(locale = "en") {
   const [fuelRaw, ratesRaw] = await Promise.all([
-    apiGet("/api/fuel/prices"),
+    apiGet("/api/fuel/prices", { locale }),
     apiGet("/api/currency/rates"),
   ]);
   const fuel = FuelResponseSchema.parse(fuelRaw);
@@ -287,6 +317,14 @@ export const getFuelPricesInput = {
     .describe(
       "A region, state or city inside a country that has regional prices (US states, Russian regions): its name in any language, a code (CA, US-CA, VGG) or a city in it (Volgograd, Los Angeles). Typos and Latin/Cyrillic spelling are fine. Returns only that region: prices, change over a week, price date, sources and the region page link."
     ),
+  fuel: z
+    .string()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe(
+      "The fuel as the user or a local calls it, in any language: a pump name (Motorin, Gazole, SP98, Nafta), an everyday word (солярка, mazot, otogaz) or an octane number (95). Needs country_code, because the meaning depends on the country: nafta is diesel in the Czech Republic and petrol in Argentina. The answer starts with the matching fuel."
+    ),
   currency: z
     .string()
     .length(3)
@@ -297,11 +335,13 @@ export const getFuelPricesInput = {
 export async function getFuelPrices({
   country_code,
   region,
+  fuel,
   currency,
   locale,
 }: {
   country_code?: string;
   region?: string;
+  fuel?: string;
   currency?: string;
   locale?: string;
 }) {
@@ -316,6 +356,15 @@ export async function getFuelPrices({
       one = FuelResponseSchema.parse(await apiGet("/api/fuel/prices", { country: upper, locale: locale ?? "en", currency: currency?.toUpperCase(), compact: 1 }));
     } catch {
       one = null;
+    }
+    // Отдельным запросом: непонятое слово (404) не должно прятать цены страны.
+    let match: string[] = [];
+    if (fuel && one) {
+      try {
+        match = FuelResponseSchema.parse(await apiGet("/api/fuel/prices", { country: upper, fuel, compact: 1 })).data[upper]?.fuel_match ?? [];
+      } catch {
+        match = [];
+      }
     }
     const ratesRaw = RatesResponseSchema.safeParse(await apiGet("/api/currency/rates"));
     const rates = ratesRaw.success ? ratesRaw.data.rates : {};
@@ -332,17 +381,18 @@ export async function getFuelPrices({
         isError: true,
       };
     }
-    const grades = FUEL_TYPES.filter((ft) => entry.prices?.[ft] != null).map((ft) => ({
+    const grades = pricedTypes(entry).map((ft) => ({
       type: ft,
       price: entry.prices![ft] as number,
       currency: currencyOf(entry, ft),
       unit: unitOf(entry, ft),
+      ...namesOf(entry, ft),
     }));
     return {
       content: [
         {
           type: "text" as const,
-          text: formatCountry(entry, rates),
+          text: (fuel ? fuelAnswer(entry, fuel, match, rates) + "\n\n" : "") + formatCountry(entry, rates),
         },
       ],
       structuredContent: {
@@ -350,6 +400,7 @@ export async function getFuelPrices({
         country: { code: entry.country_code, name: entry.country_name_localized ?? entry.country_name },
         local_currency: entry.currency,
         grades,
+        ...(fuel ? { fuel_query: fuel, fuel_match: match } : {}),
         rates: ratesFor(grades.map((g) => g.currency), rates),
         updated_at: entry.fetched_at ?? null,
         sources: entry.sources ?? [],
@@ -363,12 +414,14 @@ export async function getFuelPrices({
     };
   }
 
-  const { fuel, rates } = await fetchFuelAndRates(locale);
+  // Слово без страны смысла не имеет: общий список и подсказка, а не отказ.
+  const ask = fuel ? `What "${fuel}" means depends on the country: pass country_code together with fuel, e.g. country_code=TR, fuel=motorin.\n\n` : "";
+  const { fuel: all, rates } = await fetchFuelAndRates(locale);
   const perLiter = (c: FuelCountry, ft: string) => finite(toEurPerLiter(toEur(c.prices?.[ft], currencyOf(c, ft), rates), unitOf(c, ft)));
-  const overview = Object.values(fuel.data)
+  const overview = Object.values(all.data)
     .slice(0, 20)
     .map((c) => ({ code: c.country_code, name: c.country_name, diesel_eur_per_liter: perLiter(c, "diesel"), gasoline_eur_per_liter: perLiter(c, "gasoline") }));
-  const summary = Object.values(fuel.data)
+  const summary = Object.values(all.data)
     .slice(0, 20)
     .map((c) => formatCountryRow(c, rates))
     .join("\n");
@@ -376,7 +429,7 @@ export async function getFuelPrices({
     content: [
       {
         type: "text" as const,
-        text: `Fuel prices (showing 20 of ${Object.keys(fuel.data).length} countries, local units; ≈ EUR per liter in brackets):\n\n${summary}\n\nPass country_code to get detailed data for one country.`,
+        text: `${ask}Fuel prices (showing 20 of ${Object.keys(all.data).length} countries, local units; ≈ EUR per liter in brackets):\n\n${summary}\n\nPass country_code to get detailed data for one country.`,
       },
     ],
     structuredContent: { mode: "overview", rows: overview, rates: ratesFor([], rates), url: await fuelPageUrl(undefined, locale), source: SOURCE },
@@ -447,7 +500,7 @@ async function getRegionFuelPrices({
       if (!isNaN(eurL)) parts.push(`≈ ${eurL.toFixed(3)} EUR/liter`);
       const ch = s.changes?.[ft];
       const week = ch == null ? "n/a" : `${ch > 0 ? "+" : ""}${ch.toFixed(1)}%`;
-      lines.push(`    ${FUEL_TYPE_LABELS[ft].padEnd(17)} ${parts.join("  ")}  (week: ${week})`);
+      lines.push(`    ${FUEL_TYPE_LABELS[ft].padEnd(17)} ${parts.join("  ")}  (week: ${week})${pumpLabel(entry, ft) ? `  [at the pump: ${pumpLabel(entry, ft)}]` : ""}`);
     }
     if (s.price_date) lines.push(`  Price date at the source: ${s.price_date}`);
     if (s.sources?.length) lines.push(`  Sources: ${s.sources.join(", ")}`);
@@ -457,11 +510,12 @@ async function getRegionFuelPrices({
   }
   if (regions.length > 3) lines.push(`${regions.length - 3} more regions also match; give a more exact name.`);
 
-  const grades = FUEL_TYPES.filter((ft) => entry.prices?.[ft] != null).map((ft) => ({
+  const grades = pricedTypes(entry).map((ft) => ({
     type: ft,
     price: entry.prices![ft] as number,
     currency: currencyOf(entry, ft),
     unit: unitOf(entry, ft),
+    ...namesOf(entry, ft),
   }));
 
   return {
@@ -487,6 +541,20 @@ async function getRegionFuelPrices({
   };
 }
 
+/** Ответ на слово человека: какое это топливо здесь и сколько стоит. */
+function fuelAnswer(c: FuelCountry, query: string, match: string[], rates: Record<string, number>): string {
+  const types = match.filter((ft) => c.prices?.[ft] != null);
+  if (!types.length) {
+    const sold = pricedTypes(c).map((ft) => pumpLabel(c, ft) || FUEL_TYPE_LABELS[ft]);
+    return `"${query}" was not recognised as a fuel in ${c.country_name}. Fuels with a price there: ${sold.join("; ")}.`;
+  }
+  const line = (ft: string) => {
+    const cur = currencyOf(c, ft);
+    return `${pumpLabel(c, ft) || FUEL_TYPE_LABELS[ft as FuelType] || ft} (${ft}): ${fmtPair(c.prices?.[ft], cur, unitOf(c, ft), rates, cur.toUpperCase() === "EUR")}`;
+  };
+  return `"${query}" in ${c.country_name} is ${line(types[0])}${types.length > 1 ? `\nAlso matches: ${types.slice(1).map(line).join("; ")}` : ""}`;
+}
+
 function formatCountry(c: FuelCountry, rates: Record<string, number>): string {
   const prices = c.prices ?? {};
   const used = new Set(Object.values(c.currencies ?? {}));
@@ -497,7 +565,7 @@ function formatCountry(c: FuelCountry, rates: Record<string, number>): string {
   ];
   FUEL_TYPES.forEach((fuelType) => {
     const cur = currencyOf(c, fuelType);
-    lines.push(`  ${FUEL_TYPE_LABELS[fuelType].padEnd(17)} ${fmtPair(prices[fuelType], cur, unitOf(c, fuelType), rates, cur.toUpperCase() === "EUR")}`);
+    lines.push(`  ${FUEL_TYPE_LABELS[fuelType].padEnd(17)} ${fmtPair(prices[fuelType], cur, unitOf(c, fuelType), rates, cur.toUpperCase() === "EUR")}${prices[fuelType] != null && pumpLabel(c, fuelType) ? `  [at the pump: ${pumpLabel(c, fuelType)}]` : ""}`);
   });
   if (c.fetched_at) lines.push(`  Updated:  ${c.fetched_at}`);
   if (c.sources?.length) lines.push(`  Sources:  ${c.sources.join(", ")}`);
@@ -576,7 +644,7 @@ export const compareFuelPricesInput = {
   fuel_type: z
     .enum(FUEL_TYPES)
     .default("diesel")
-    .describe("Fuel type to compare. e.g. gasoline, diesel, lpg, cng, e85."),
+    .describe("Fuel type to compare. Translate a local word first: motorin, mazot, gazole, солярка are diesel; benzin, nafta in Argentina, Uruguay and Paraguay are gasoline; otogaz, GPL, GLP are lpg."),
 };
 
 export async function compareFuelPrices({
@@ -644,7 +712,7 @@ export async function compareFuelPrices({
   const table = rows
     .map((r) => {
       const isEur = r.cur.toUpperCase() === "EUR";
-      const local = `${fmt(r.priceLocal)} ${r.cur}/${r.unit}`;
+      const local = `${fmt(r.priceLocal)} ${r.cur}/${r.unit}${atPump(r.c, fuel_type)}`;
       if (isEur && r.unit === "liter") {
         return `  ${r.c.country_code}  ${r.c.country_name.padEnd(25)}  ${local}`;
       }
@@ -676,7 +744,7 @@ export async function compareFuelPrices({
       mode: "ranking",
       kind: "compare",
       fuel_type,
-      rows: rows.map(rankingRow),
+      rows: rows.map((r) => rankingRow(fuel_type, r)),
       rates: ratesFor([], rates),
       updated_at: ratesUpdatedAt ?? null,
       url: await fuelPageUrl(),
@@ -718,7 +786,7 @@ export const findCheapestFuelInput = {
   fuel_type: z
     .enum(FUEL_TYPES)
     .default("diesel")
-    .describe("Fuel type. e.g. gasoline, diesel, lpg, cng, e85."),
+    .describe("Fuel type. Translate a local word first: motorin, mazot, gazole, солярка are diesel; benzin is gasoline; otogaz, GPL, GLP are lpg."),
   limit: z
     .number()
     .int()
@@ -800,7 +868,7 @@ export async function findCheapestFuel({
   const table = rows
     .map((r, i) => {
       const isEur = r.cur.toUpperCase() === "EUR";
-      const local = `${fmt(r.priceLocal)} ${r.cur}/${r.unit}`;
+      const local = `${fmt(r.priceLocal)} ${r.cur}/${r.unit}${atPump(r.c, fuel_type)}`;
       if (isEur && r.unit === "liter") {
         return `  ${i + 1}. ${r.c.country_code}  ${r.c.country_name.padEnd(25)}  ${local}`;
       }
@@ -822,7 +890,7 @@ export async function findCheapestFuel({
       kind: priciest ? "priciest" : "cheapest",
       fuel_type,
       region,
-      rows: rows.map(rankingRow),
+      rows: rows.map((r) => rankingRow(fuel_type, r)),
       rates: ratesFor([], rates),
       updated_at: ratesUpdatedAt ?? null,
       url: await fuelPageUrl(),
@@ -832,10 +900,11 @@ export async function findCheapestFuel({
 }
 
 /** Строка рейтинга для карточки: местная цена + EUR за литр (null — газ за кг/м³ или нет курса). */
-function rankingRow(r: { c: FuelCountry; cur: string; priceLocal: number | null | undefined; unit: string; priceEurPerLiter: number }) {
+function rankingRow(fuelType: string, r: { c: FuelCountry; cur: string; priceLocal: number | null | undefined; unit: string; priceEurPerLiter: number }) {
   return {
     code: r.c.country_code,
     name: r.c.country_name,
+    ...namesOf(r.c, fuelType),
     price: r.priceLocal ?? null,
     currency: r.cur,
     unit: r.unit,

@@ -32,7 +32,9 @@ const REFS: Ref[] = [
         notes: [
           "Grades follow the country's own naming: gasoline_regular / gasoline / gasoline_premium / gasoline_super are tiers, not octane numbers.",
           "No price for a fuel in a country means no data in OpenVan.camp, not that the fuel is unavailable.",
-          "Aliases accepted by the hosted server: petrol → gasoline, autogas / gpl → lpg, diesel_regular → diesel.",
+          "Each price in get_fuel_prices carries local_name (what is written on the pump, e.g. Motorin) and translation (what it is in the user's language, e.g. Diesel).",
+          "Local words depend on the country: nafta is gasoline in Argentina, Uruguay and Paraguay and diesel in the Czech Republic, Slovakia and the Balkans. Pass the word as fuel with country_code to get_fuel_prices.",
+          "Everyday words the hosted server accepts as fuel_type: petrol, benzin → gasoline; motorin, mazot, gazole, солярка → diesel; autogas, otogaz, gpl, glp → lpg; gnv, metano → cng.",
         ],
         source: SOURCE,
       };

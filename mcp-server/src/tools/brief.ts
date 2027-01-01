@@ -76,7 +76,7 @@ function compact(sc: Dict | undefined, key: string): Dict | null {
         visa_type: sc.stay.visa_type, max_continuous: sc.stay.max_continuous, max_total: sc.stay.max_total,
         window_days: sc.stay.window_days, note: sc.stay.note } : null, vehicle: sc.vehicle ?? null };
     case "food":
-      return { index: sc.index, pct_vs_world: sc.pct_vs_world };
+      return { index: sc.index, pct_vs_world: sc.pct_vs_world, verdict_diff_percent: sc.verdict_diff_percent, verdict_basis: sc.verdict_basis, index_note: sc.index_note };
     case "plates":
       return sc.example_svg ? { example: sc.example, svg: sc.example_svg, intl: sc.intl, url: sc.url } : null;
   }

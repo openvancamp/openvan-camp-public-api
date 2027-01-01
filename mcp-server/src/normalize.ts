@@ -1,3 +1,4 @@
+import { FUEL_WORDS, FUEL_WORDS_BY_COUNTRY } from "./fuel-words.js";
 /**
  * Название страны → ISO-код до проверки схемы инструмента.
  *
@@ -94,12 +95,14 @@ const ARG_ALIASES: Record<string, Record<string, string>> = {
   plan_road_trip: { places: "waypoints" },
   // 25–26.11: {"country":"JP"} / {"country":"CY"} в справке по стране, query в новостях.
   search_stories: { query: "search", q: "search" },
+  // «motorin», «nafta»: слово человека о топливе — в fuel.
+  get_fuel_prices: { country: "country_code", fuel_type: "fuel", fuel_name: "fuel" },
   // 15.12: country_code, как у остальных инструментов, — фильтр молча терялся, шли события всего мира.
   list_events: { country_code: "country" },
   ...Object.fromEntries(
     // 15.12: {"country":"Türkiye"} в get_fuel_prices молча терялся — отдавался список всех стран.
     ["get_country_travel_brief", "get_country_travel_weather", "get_country_food_prices", "get_toll_rates",
-      "get_holidays", "get_travel_hazards", "get_power_plugs", "get_customs_rules", "get_fuel_prices",
+      "get_holidays", "get_travel_hazards", "get_power_plugs", "get_customs_rules",
       "get_city_travel_weather", "find_ferries"].map((t) => [t, { country: "country_code" }]),
   ),
 };
@@ -114,10 +117,24 @@ const STORY_CATEGORY_ALIASES: Record<string, string> = {
 };
 const STORY_CATEGORIES = new Set(["law", "ban", "opening", "closing", "incident", "industry", "lifestyle", "builds", "festival", "expo", "review", "other"]);
 const FUEL_ALIASES: Record<string, string> = {
-  petrol: "gasoline", gas: "gasoline", benzin: "gasoline", benzine: "gasoline", unleaded: "gasoline",
+  gas: "gasoline",
   // diesel_regular в данных нет ни у одной страны (04.12: compare_fuel_prices по 8 странам → «нет данных»).
-  diesel_regular: "diesel", regular_diesel: "diesel", autogas: "lpg", gpl: "lpg",
+  diesel_regular: "diesel", regular_diesel: "diesel",
 };
+
+/**
+ * Слово местного («motorin», «солярка», «nafta») → ключ цены. Слово с разным смыслом решает страна;
+ * страны противоречат друг другу (nafta в AR и CZ) — не угадываем, отвечает схема.
+ */
+function fuelWord(value: string, countries: string[]): string {
+  const v = slug(value);
+  if (FUEL_ALIASES[v] && !countries.length) return FUEL_ALIASES[v];
+  const word = value.normalize("NFD").replace(/\p{Mn}+/gu, "").normalize("NFC").toLowerCase().replace(/ı/g, "i").replace(/[\s_-]+/g, " ").trim();
+  const local = new Set(countries.map((c) => FUEL_WORDS_BY_COUNTRY[String(toIso2(c)).toUpperCase()]?.[word] ?? "").filter(Boolean));
+  if (local.size === 1) return [...local][0];
+  if (local.size > 1) return v;
+  return FUEL_ALIASES[v] ?? FUEL_WORDS[word] ?? v;
+}
 const FUEL_TOOLS = new Set(["compare_fuel_prices", "find_cheapest_fuel"]);
 const REGION_TOOLS = new Set(["find_cheapest_fuel", "rank_food_prices", "list_best_weather_countries"]);
 const EVENT_TYPE_ALIASES: Record<string, string> = {
@@ -176,8 +193,8 @@ export function normalizeArgAliases(tool: string, args: Record<string, unknown>)
     args.country_codes = args.country_codes.split(/\s*[,;]\s*/).filter(Boolean);
   }
   if (FUEL_TOOLS.has(tool) && typeof args.fuel_type === "string") {
-    const v = slug(args.fuel_type);
-    args.fuel_type = FUEL_ALIASES[v] ?? v;
+    const countries = Array.isArray(args.country_codes) ? args.country_codes.filter((c): c is string => typeof c === "string") : [];
+    args.fuel_type = fuelWord(args.fuel_type, countries);
   }
   if (REGION_TOOLS.has(tool) && typeof args.region === "string") {
     // «western_europe», «southern_europe» и т. п. (python-агент, 29.11) — во всех трёх инструментах есть europe.

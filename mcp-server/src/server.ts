@@ -415,7 +415,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Get Fuel Prices",
       description:
-        "Current retail fuel prices for all API-supported countries. Covers gasoline, diesel, LPG, CNG, E85, kerosene and grade variants. Pass country_code to get one country in detail; omit it for a summary list. Use it for the price of petrol, diesel, LPG/autogas/propane or CNG in one country; without a country it gives an overview. For countries with regional prices (US states, Russian regions) pass region — a region or state name in any language, its code or a city in it (\"Volgograd\", \"California\", \"Los Angeles\") — to get that region's prices, change over a week, price date, sources and the region page; currency adds the user's currency next to the local one.",
+        "Current retail fuel prices for all API-supported countries. Covers gasoline, diesel, LPG, CNG, E85, kerosene and grade variants. Pass country_code to get one country in detail; omit it for a summary list. Use it for the price of petrol, diesel, LPG/autogas/propane or CNG in one country; without a country it gives an overview. Each fuel comes with its name at the pump and a translation (Motorin = Diesel, Gazole = Diesel); when the user names a fuel in a local word (motorin, nafta, mazot, SP98), pass it as fuel with country_code to learn which fuel it is there. For countries with regional prices (US states, Russian regions) pass region — a region or state name in any language, its code or a city in it (\"Volgograd\", \"California\", \"Los Angeles\") — to get that region's prices, change over a week, price date, sources and the region page; currency adds the user's currency next to the local one.",
       inputSchema: { ...getFuelPricesInput, locale: CARD_LOCALE },
       annotations: readOnlyAnnotations("Get Fuel Prices"),
       _meta: toolUiMeta(WIDGETS.fuel, "Checking fuel prices…", "Fuel prices ready"),
@@ -543,7 +543,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Compare Food Prices",
       description:
-        "Compare food price index between two countries (world average = 100). Higher number = more expensive food. Use it when someone asks where food is cheaper between two countries.",
+        "Where food is cheaper between two countries. verdict, verdict_diff_percent and verdict_basis answer the question by current shop prices: a weekly basket for two, or the products known in both countries, or, where there are no prices, the price level index. Also returns shop prices in USD. index, diff_percent, budget_100 and cheaper are the general price level (World Bank ICP 2021 adjusted for inflation), not current prices, and may point the other way: answer by verdict.",
       inputSchema: { ...compareVanBasketInput, locale: CARD_LOCALE },
       annotations: readOnlyAnnotations("Compare Food Prices"),
       _meta: toolUiMeta(WIDGETS.food, "Comparing food prices…", "Comparison ready"),
@@ -555,7 +555,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Get Food Price Index",
       description:
-        "Food price index for one country (world average = 100): how expensive groceries are there, with its yearly history. Use it when someone asks how expensive food, groceries or living is in a country.",
+        "How expensive groceries are in one country: current shop prices in local currency (weekly basket for two, milk, eggs, bread, meat, vegetables and more) against the world median, price changes and, where available, prices by region. Also the price level index (world average = 100, World Bank ICP 2021 adjusted for inflation, not current prices) with its yearly history; the conclusion is in verdict. Use it when someone asks how expensive food, groceries or living is in a country.",
       inputSchema: { ...getVanBasketInput, locale: CARD_LOCALE },
       annotations: readOnlyAnnotations("Get Food Price Index"),
       _meta: toolUiMeta(WIDGETS.food, "Checking food prices…", "Food prices ready"),
@@ -567,7 +567,7 @@ export function createServer(host: HostKind = "other"): McpServer {
     {
       title: "Rank Countries By Food Prices",
       description:
-        "Rank countries by food price index (world average = 100) in a region or worldwide: the cheapest first, or with order=most_expensive the most expensive first. Use it when someone asks where food or groceries are cheapest or most expensive.",
+        "Rank countries by what food costs now in a region or worldwide: by a weekly basket for two at current shop prices, the cheapest first, or with order=most_expensive the most expensive first. Only countries with a known basket are ranked. With product it ranks by the price of that product; product=index ranks more countries by the general price level, not current prices. Use it when someone asks where food or groceries are cheapest or most expensive.",
       inputSchema: { ...rankFoodPricesInput, locale: CARD_LOCALE },
       annotations: readOnlyAnnotations("Rank Countries By Food Prices"),
       _meta: toolUiMeta(WIDGETS.food, "Ranking food prices…", "Food price ranking ready"),

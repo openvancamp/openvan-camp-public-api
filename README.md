@@ -53,7 +53,7 @@ The OpenAPI spec at `/docs.openapi` is generated from the live codebase and is t
 | `POST /api/route-cost` | Fuel cost for a route of 2–10 waypoints, per-country prices | — |
 | `POST /api/roadbook/from-places` | Whole-trip roadbook from 2–10 place names: day-by-day plan, budget, per-country entry and vehicle rules; returns a shareable page | — |
 | `GET /api/roadbook/{code}/status` | Build status of a roadbook (poll until `ready`) | — |
-| `GET /api/tolls/countries` | Toll roads by country: payment system, per-km rates by vehicle class, vignettes | 110+ countries |
+| `GET /api/tolls/countries` | Toll roads by country: payment system, per-km rates by vehicle class, vignettes | 130+ countries |
 | `GET /api/tolls/route` | Toll cost for a route of 2–10 place names (car, van, heavy; optional `height` and `length` in metres), EUR range | — |
 | `GET /api/holidays/countries/{code}?from=&to=` | Public holidays, school holidays (regional) and peak traffic days | 210+ countries |
 | `GET /api/hazards/countries/{code}` | UK FCDO travel advice level and current GDACS natural disasters | — |
@@ -65,9 +65,9 @@ The OpenAPI spec at `/docs.openapi` is generated from the live codebase and is t
 | `GET /api/electricity/countries/{code}` | Plug types, mains voltage and frequency, campsite hook-up (CEE17) | 220+ countries |
 | `GET /api/customs/countries/{code}?from=` | Customs rules on entry by car: food, cash, alcohol, tobacco, fuel canister | — |
 | `GET /api/currency/rates` | Exchange rates relative to EUR | 150+ currencies |
-| `GET /api/vanbasket/countries` | Food price index relative to world average (100 = world avg) | 90+ countries |
-| `GET /api/vanbasket/compare?from=DE&to=TR` | Compare food costs between two countries | — |
-| `GET /api/vanbasket/countries/{code}` | Single country + historical snapshots | — |
+| `GET /api/vanbasket/countries` | Food price index relative to world average (100 = world avg); `include=prices` adds the weekly basket and product prices in USD | 90+ countries |
+| `GET /api/vanbasket/compare?from=DE&to=TR` | Where food is cheaper (`verdict`); `include=prices` adds a product-by-product comparison | — |
+| `GET /api/vanbasket/countries/{code}` | Single country + historical snapshots; `include=prices,history,regions` | — |
 | `GET /api/vansky/weather` | Vanlife weather suitability scores (0–100) with 7-day forecast | 160+ countries |
 | `GET /api/vansky/weather/{code}` | One country, with marine and solar data and official weather warnings (`alerts`: in force or starting within 48 hours; an empty list does not mean there is no danger) | — |
 | `GET /api/vansky/weather/{code}/{city}` | One city as on its page: today and the week, place in the country, per-day score breakdown, worst day, air quality, official weather warnings (`alerts`), recommendations (`include=hourly` for 3-hour steps) | — |
@@ -157,6 +157,8 @@ curl https://openvan.camp/api/fuel/prices
 ```
 
 **Notes:**
+- `fuel_names` gives the name on the pump and its translation (`locale` sets the language): in Turkey `diesel` is *Motorin*
+- `?country=tr&fuel=motorin` — ask with the word people use there; `fuel_match` lists the price keys it means, best first. A word that is not understood returns 404
 - `unit` is `"liter"` for most countries, `"gallon"` for US and Ecuador
 - `is_excluded: true` means the country has heavy fuel subsidies (prices don't reflect market rates)
 - `price_changes` = delta vs last week's prices
@@ -197,10 +199,12 @@ const priceInTRY = (priceEUR / rates.EUR) * rates.TRY;
 
 ---
 
-## VanBasket Food Price Index — `/api/vanbasket/*`
+## VanBasket Food Prices — `/api/vanbasket/*`
 
-Relative cost of a food basket compared to world average (World = 100).  
-Based on World Bank ICP 2021 data, adjusted with IMF CPI.  
+The **index** is the general price level of food compared to the world average (World = 100): World Bank ICP 2021,
+adjusted with IMF CPI. It is not current shop prices.  
+**Shop prices** come with `include=prices`: a weekly basket for two and up to 20 products, only from openly licensed
+sources, each named with its URL and licence. `null` means there is no data.  
 **Data source:** CC BY 4.0
 
 ```bash
@@ -212,6 +216,9 @@ curl "https://openvan.camp/api/vanbasket/compare?from=DE&to=TR"
 
 # Single country with historical snapshots
 curl https://openvan.camp/api/vanbasket/countries/DE
+
+# Shop prices, official monthly price index and prices by region
+curl "https://openvan.camp/api/vanbasket/countries/TR?include=prices,history,regions"
 ```
 
 ```json
@@ -238,16 +245,25 @@ curl https://openvan.camp/api/vanbasket/countries/DE
 {
   "success": true,
   "data": {
-    "from": { "country_code": "DE", "country_name": "Germany", "vanbasket_index": 118.7 },
-    "to":   { "country_code": "TR", "country_name": "Turkey",  "vanbasket_index":  82.4 },
-    "diff_percent": -30.6,
-    "budget_100": 69,
-    "cheaper": true
+    "from": { "country_code": "DE", "country_name": "Germany", "vanbasket_index": 124.9 },
+    "to":   { "country_code": "TR", "country_name": "Turkey",  "vanbasket_index":  88 },
+    "diff_percent": -29.5,
+    "budget_100": 70,
+    "cheaper": true,
+    "verdict": "cheaper",
+    "verdict_diff_percent": -41.7,
+    "verdict_basis": "common_products",
+    "verdict_products": 4
   }
 }
 ```
 
-`budget_100`: if you spend €100 on food in the `from` country, you'd spend €69 in the `to` country.
+`verdict` answers "where is food cheaper": `cheaper`, `similar` or `more_expensive` in the `to` country. `verdict_basis` says
+what it rests on: `weekly_basket`, `common_products` (few products known in both countries, approximate) or
+`price_level_index` (no shop prices to compare).
+
+`diff_percent`, `budget_100` and `cheaper` compare the index only and can disagree with `verdict`. `budget_100`: €100 of food
+in the `from` country costs about €70 in the `to` country at that price level.
 
 ---
 

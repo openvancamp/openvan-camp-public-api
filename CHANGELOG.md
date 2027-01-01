@@ -1,5 +1,30 @@
 # Changelog
 
+## 2027-01-02
+
+### Added — MCP v0.20.0
+- `get_country_food_prices`: shop prices — a weekly basket for two and up to 20 products in local currency and USD, the
+  change in a month and a year, prices by region, the official food price index.
+- `compare_food_prices`: says where food is cheaper by current shop prices (the weekly basket, or the products known in
+  both countries), and by the price level index only when there are no prices to compare. Product-by-product prices in USD.
+- `rank_food_prices`: ranks by the weekly basket by default; `product` ranks by one product, `product=index` by the price
+  level index as before.
+- Only openly licensed price sources are used, and every answer names them.
+
+### Added — MCP v0.19.0 (first published in 0.20.0)
+- `get_fuel_prices`: `fuel` takes the word people use in the country (`motorin`, `gazole`, `nafta`, `95`) and answers which
+  fuel it is and what it costs. Fuel answers show the name on the pump with its translation.
+
+### Added — API 1.15.0
+- `GET /api/vanbasket/countries` and `/compare`: `include=prices`; `GET /api/vanbasket/countries/{code}`:
+  `include=prices,history,regions`.
+- `GET /api/vanbasket/compare`: `verdict`, `verdict_diff_percent`, `verdict_basis`, `verdict_products`. The old fields
+  `diff_percent`, `budget_100` and `cheaper` are unchanged and compare the price level index only.
+
+### Added — API 1.14.0
+- `GET /api/fuel/prices`: `fuel` (a local fuel word; `fuel_match` lists the price keys it means) and `fuel_names` — the name
+  on the pump and its translation, in the language of `locale`.
+
 ## 2026-12-30
 
 ### Added — MCP v0.18.0

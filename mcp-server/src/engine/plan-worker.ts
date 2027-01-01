@@ -35,7 +35,7 @@ const { enginePath, payload, inputs, visa, texts, units, locale, currency } = wo
  * Модули сайта берут общий с ParkX код по псевдониму @map-features (vite.config.js, alias).
  * Node псевдонимов Vite не знает: с 25.11.2026 каждый plan_road_trip падал «Cannot find
  * package '@map-features/route'». Ищем папку модуля: OPENVAN_MAP_FEATURES, копия рядом с
- * движком (npm-пакет), соседняя с репозиторием сайта (/home/vanlife/map-features). Свои
+ * движком (npm-пакет), соседняя с репозиторием сайта. Свои
  * зависимости модуль берёт у хоста — как resolve.dedupe в Vite.
  */
 function useMapFeatures(): void {

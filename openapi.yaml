@@ -27,7 +27,7 @@ info:
     Pass `?source=<integration-domain>` for attribution tracking; a contact can go in the User-Agent (`MyApp/1.0
     (+https://site; dev@mail)`). If the server is ever overloaded, requests with `source` are served first
     and requests without it may receive 503 with Retry-After.'
-  version: 1.13.1
+  version: 1.15.0
   termsOfService: https://openvan.camp/en/terms
   contact:
     name: OpenVan.camp
@@ -299,6 +299,33 @@ paths:
           minLength: 2
           maxLength: 2
         example: TR
+      - name: fuel
+        in: query
+        required: false
+        description: 'Fuel name as people say it in the country: the name at the pump (Motorin, SP98,
+          Nafta), an everyday word in any language (mazot, солярка) or an octane number (95). The meaning
+          depends on the country: nafta is diesel in the Czech Republic and petrol in Argentina. Adds
+          fuel_match and returns only countries where the word is understood; no match returns 404.'
+        schema:
+          type: string
+          maxLength: 200
+        example: motorin
+      - name: locale
+        in: query
+        required: false
+        description: Language of fuel_names[].translation and of the localized country name.
+        schema:
+          type: string
+          enum:
+          - en
+          - ru
+          - de
+          - fr
+          - es
+          - pt
+          - tr
+          default: en
+        example: en
       - $ref: '#/components/parameters/Source'
       responses:
         '200':
@@ -308,7 +335,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FuelPricesResponse'
         '404':
-          description: No fuel prices for this country code
+          description: No fuel prices for this country code, or the fuel word is not understood
           content:
             application/json:
               schema:
@@ -334,10 +361,18 @@ paths:
       tags:
       - VanBasket
       operationId: listVanBasketCountries
-      summary: List VanBasket food price index by country
-      description: Returns food price index for countries relative to world average. World average is
-        100.
+      summary: List food prices and the VanBasket index by country
+      description: Returns the VanBasket food price index by country (world average = 100). With include=prices
+        also returns the weekly basket for two people and product prices in USD for every country, from
+        openly licensed sources only.
       parameters:
+      - name: include
+        in: query
+        required: false
+        description: 'prices: adds the prices object with the weekly basket and product prices in USD.'
+        schema:
+          type: string
+        example: prices
       - $ref: '#/components/parameters/Source'
       responses:
         '200':
@@ -352,7 +387,10 @@ paths:
       - VanBasket
       operationId: compareVanBasketCountries
       summary: Compare food prices between two countries
-      description: Compares VanBasket food price index values between two countries.
+      description: 'Says where food is cheaper: verdict describes the destination relative to home and
+        is based on current shop prices where known (verdict_basis). diff_percent, budget_100 and cheaper
+        compare the general price level (ICP 2021 adjusted for inflation), not current prices. With include=prices
+        also compares the weekly basket and every product known in both countries, in USD.'
       parameters:
       - $ref: '#/components/parameters/Source'
       - name: from
@@ -373,6 +411,13 @@ paths:
           minLength: 2
           maxLength: 2
         example: TR
+      - name: include
+        in: query
+        required: false
+        description: 'prices: adds data.prices with a product-by-product comparison in USD.'
+        schema:
+          type: string
+        example: prices
       responses:
         '200':
           description: VanBasket comparison
@@ -389,10 +434,20 @@ paths:
       tags:
       - VanBasket
       operationId: getVanBasketCountry
-      summary: Get VanBasket country details
-      description: Returns VanBasket data and historical snapshots for one country.
+      summary: Get food prices and the VanBasket index for one country
+      description: Returns the VanBasket index with yearly snapshots. With include also returns shop prices
+        (weekly basket for two and up to 20 products in local currency and USD), the official monthly
+        price index and prices by region. Only openly licensed sources are used; each is listed with its
+        name, URL and licence. null means OpenVan.camp has no data.
       parameters:
       - $ref: '#/components/parameters/CountryCode'
+      - name: include
+        in: query
+        required: false
+        description: 'Comma-separated extra parts: prices, history, regions. Unknown values are ignored.'
+        schema:
+          type: string
+        example: prices,history,regions
       - $ref: '#/components/parameters/Source'
       responses:
         '200':
@@ -2744,6 +2799,33 @@ components:
           example:
             diesel: USD
             gasoline: VES
+        fuel_names:
+          type: object
+          description: What each priced grade is called at the pump (`name`, local script), what it is
+            in the requested `locale` (`translation`) and the RON octane number of petrol (`octane`, null
+            when not confirmed by a source).
+          additionalProperties:
+            type: object
+            properties:
+              name:
+                type: string
+              translation:
+                type: string
+              octane:
+                type: integer
+                nullable: true
+          example:
+            diesel:
+              name: Motorin
+              translation: Diesel
+              octane: null
+        fuel_match:
+          type: array
+          items:
+            type: string
+          description: 'Only with `fuel`: price keys this word means in the country, best match first.'
+          example:
+          - diesel
         local_currency:
           type: string
           nullable: true
@@ -2831,6 +2913,32 @@ components:
           additionalProperties:
             type: object
             additionalProperties: true
+        prices:
+          type: object
+          description: Only with include=prices.
+          properties:
+            currency:
+              type: string
+            basket:
+              type: object
+              additionalProperties: true
+            countries:
+              type: object
+              additionalProperties:
+                type: object
+                additionalProperties:
+                  type: number
+            sources:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/VanBasketSource'
+            country_sources:
+              type: object
+              description: Country code to the keys of its sources.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
         meta:
           type: object
           additionalProperties: true
@@ -2844,6 +2952,56 @@ components:
         data:
           type: object
           additionalProperties: true
+          properties:
+            verdict:
+              type: string
+              enum:
+              - cheaper
+              - more_expensive
+              - similar
+              description: 'Destination relative to home; similar: within 3%.'
+            verdict_diff_percent:
+              type: number
+            verdict_basis:
+              type: string
+              enum:
+              - weekly_basket
+              - common_products
+              - price_level_index
+              description: What the verdict is based on.
+            verdict_products:
+              type: integer
+              nullable: true
+              description: Number of products compared, for common_products.
+            diff_percent:
+              type: number
+              description: Difference of the price level index (ICP 2021 adjusted for inflation), not
+                of current prices.
+            budget_100:
+              type: number
+              description: By the price level index.
+            cheaper:
+              type: boolean
+              description: By the price level index; may differ from verdict.
+            index_note:
+              type: string
+            prices:
+              type: object
+              description: Only with include=prices.
+              additionalProperties:
+                type: object
+                properties:
+                  from_usd:
+                    type: number
+                  to_usd:
+                    type: number
+                  diff_percent:
+                    type: number
+            price_sources:
+              type: object
+              description: Only with include=prices.
+              additionalProperties:
+                $ref: '#/components/schemas/VanBasketSource'
         _attribution:
           $ref: '#/components/schemas/Attribution'
     VanBasketCountryResponse:
@@ -2854,6 +3012,22 @@ components:
         data:
           type: object
           additionalProperties: true
+          properties:
+            country:
+              type: object
+              nullable: true
+              additionalProperties: true
+            snapshots:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            prices:
+              $ref: '#/components/schemas/VanBasketPrices'
+            history:
+              $ref: '#/components/schemas/VanBasketHistory'
+            regions:
+              $ref: '#/components/schemas/VanBasketRegions'
         _attribution:
           $ref: '#/components/schemas/Attribution'
     VanSkyWeather:
@@ -5460,3 +5634,163 @@ components:
             description: Region x group pairs per status; a missing key means 0.
         _attribution:
           $ref: '#/components/schemas/Attribution'
+    VanBasketSource:
+      type: object
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+          nullable: true
+        license:
+          type: string
+          nullable: true
+        calculated:
+          type: boolean
+          description: 'true: calculated by OpenVan.camp from shop prices.'
+    VanBasketPrices:
+      type: object
+      nullable: true
+      properties:
+        basket_definition:
+          type: object
+          description: People, days, quantities of each product and the world median in USD.
+          additionalProperties: true
+        currency:
+          type: string
+        basket:
+          type: object
+          description: Weekly basket for two. price is null where open prices are too few.
+          properties:
+            price:
+              type: number
+              nullable: true
+              description: In local currency.
+            price_usd:
+              type: number
+              nullable: true
+            vs_world_percent:
+              type: number
+              nullable: true
+              description: Difference from the world median.
+            cheaper_in_countries:
+              type: integer
+              nullable: true
+            compared_countries:
+              type: integer
+              nullable: true
+            change_month_percent:
+              type: number
+              nullable: true
+            change_year_percent:
+              type: number
+              nullable: true
+            products_known:
+              type: integer
+            products_total:
+              type: integer
+            products_estimated:
+              type: array
+              items:
+                type: string
+              description: 'Basket products without a price in this country: the known part is scaled
+                up to the full basket.'
+        food_change_year_percent:
+          type: number
+          nullable: true
+          description: Official food price index, change in a year.
+        items:
+          type: object
+          description: Product key (milk, eggs, bread…) to its price.
+          additionalProperties:
+            type: object
+            properties:
+              name:
+                type: string
+              unit:
+                type: string
+              price:
+                type: number
+                nullable: true
+                description: In local currency.
+              price_usd:
+                type: number
+                nullable: true
+              vs_world_percent:
+                type: number
+                nullable: true
+                description: Difference from the world median.
+              cheaper_in_countries:
+                type: integer
+                nullable: true
+              compared_countries:
+                type: integer
+                nullable: true
+              change_month_percent:
+                type: number
+                nullable: true
+              change_year_percent:
+                type: number
+                nullable: true
+              observed_on:
+                type: string
+                nullable: true
+              sources:
+                type: array
+                items:
+                  type: string
+        sources:
+          type: object
+          description: Source key to its name, URL and licence.
+          additionalProperties:
+            $ref: '#/components/schemas/VanBasketSource'
+    VanBasketHistory:
+      type: object
+      nullable: true
+      properties:
+        source:
+          type: string
+        unit:
+          type: string
+        products:
+          type: object
+          description: 'Product key to { YYYY-MM: index }, first month = 100. Not money.'
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: number
+    VanBasketRegions:
+      type: object
+      nullable: true
+      properties:
+        observed_on:
+          type: string
+          nullable: true
+        currency:
+          type: string
+        basket_products:
+          type: array
+          items:
+            type: string
+          description: Products counted in the regional basket; do not compare it with the country basket.
+        sources:
+          type: object
+          description: Source key to its name, URL and licence.
+          additionalProperties:
+            $ref: '#/components/schemas/VanBasketSource'
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+              basket:
+                type: number
+                nullable: true
+              prices:
+                type: object
+                additionalProperties:
+                  type: number

@@ -9,7 +9,7 @@
 Exposes 33 tools (32 read-only tools and the trip planner) via the [Model Context Protocol](https://modelcontextprotocol.io) so you can ask your AI assistant about:
 
 - **Whole road trips** — `plan_road_trip` builds an [OpenVan.camp roadbook](https://openvan.camp/en/roadbook): day-by-day plan with overnights, budget (fuel, tolls, vignettes, ferries), entry and vehicle rules for every country on the way, and a shareable roadbook page
-- **Fuel prices** across all API-supported countries, using the same price keys as `/api/fuel/prices`
+- **Fuel prices** across all API-supported countries, using the same price keys as `/api/fuel/prices`, with the name on the pump (Motorin = Diesel) and local words understood
 - **Toll roads** — per-km rates, vignettes, toll bridges and tunnels by country; toll estimate for a route
 - **Holidays and peak traffic** — public and school holidays (regional), official peak traffic days
 - **Travel hazards** — UK FCDO advice level, GDACS natural disasters, NASA FIRMS active fires of the last 48 hours
@@ -19,7 +19,7 @@ Exposes 33 tools (32 read-only tools and the trip planner) via the [Model Contex
 - **Customs rules** — food bans, cash declaration, alcohol and tobacco limits, with official quotes
 - **VanSky** vanlife weather suitability scores (0-100) for countries and cities
 - **Typical weather (climate)** on any day of the year for any city or point — ERA5 2021–2025: temperature, precipitation days, sea temperature, solar radiation, the best month to travel
-- **VanBasket** food price index (world average = 100)
+- **VanBasket** food prices — shop prices of a weekly basket for two and 20 products from openly licensed sources, plus a price level index (world average = 100)
 - **Currency** conversion (150+ currencies)
 - **Events** (expos, festivals, meetups, road trips)
 - **News stories** in 7 languages
@@ -103,7 +103,7 @@ npx -y @openvancamp/mcp-server
 |---|---|
 | `plan_road_trip` | Whole trip between 2–10 places via the OpenVan.camp roadbook: day-by-day overnights, budget, per-country entry and vehicle rules (Schengen 90/180), holidays, safety, power, checklist, PNG route map, GPX, link to the roadbook |
 | `get_country_travel_brief` | One country at a glance: entry and allowed stay for your passport, weather, fuel, road rules, holidays for the next 30 days, safety, power plugs, customs, food prices |
-| `get_fuel_prices` | Current retail fuel prices per country |
+| `get_fuel_prices` | Current retail fuel prices per country, with the local pump name; `fuel` takes the word people use there (`motorin`, `gazole`, `солярка`, `95`) |
 | `compare_fuel_prices` | Compare one fuel type across 2–10 countries |
 | `find_cheapest_fuel` | Top cheapest (or most expensive) countries by fuel type, filterable by region |
 | `get_country_travel_weather` | Campervan travel weather score (0-100), solar yield, official weather warnings, 7-day forecast for one country |
@@ -113,9 +113,9 @@ npx -y @openvancamp/mcp-server
 | `list_events` | Vanlife events (expos, festivals, meetups) with filters |
 | `get_event` | Details for one event by slug |
 | `search_stories` | Vanlife news: headline, short summary and link to the story page on openvan.camp (7 languages) |
-| `compare_food_prices` | Food price index comparison between two countries |
-| `get_country_food_prices` | Food price index details for one country |
-| `rank_food_prices` | Countries ranked by food prices (cheapest or most expensive), filterable by region |
+| `compare_food_prices` | Where food is cheaper of two countries: by the weekly basket or common products at current shop prices, by the price level index when there are none; product-by-product prices in USD |
+| `get_country_food_prices` | Food prices in one country: weekly basket for two, up to 20 products in local currency and USD, change in a month and a year, regions, price level index, named sources |
+| `rank_food_prices` | Countries ranked by the weekly basket, by one `product` or by the price level index (`product=index`), cheapest or most expensive, filterable by region |
 | `get_currency_rate` | Currency conversion between 150+ currencies |
 | `check_visa_rules` | Entry rules for one passport and destination, with confidence and source |
 | `get_route_visa_rules` | Visa rules for a whole route, up to 10 passports, plus the tightest leg |
