@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { apiGet, apiPost, OpenVanApiError } from "../client.js";
 import { ATTRIBUTION_FOOTER, BASE_URL, SOURCE_TAG, USER_AGENT } from "../config.js";
+import { FUEL_WORDS } from "../fuel-words.js";
 import { SITE } from "../ui/bridge.js";
 
 /**
@@ -51,7 +52,7 @@ export const planRoadTripInput = {
     .describe("car; van = campervan/motorhome up to 3.5 t (default); heavy = over 3.5 t."),
   height: z.number().min(1).max(5).optional().describe("Vehicle height in metres (1–5). Where the operator prices by height, the matching category is used. It changes the toll and ferry prices only, not the route. Without sizes a van is 2.65 m high and 6 m long."),
   length: z.number().min(2).max(25).optional().describe("Vehicle length in metres (2–25). Matters on ferries and bridges priced by length. It changes the price only, not the route."),
-  fuel: z.string().optional().describe("Fuel, e.g. diesel, gasoline, lpg."),
+  fuel: z.string().optional().describe("Fuel: diesel, diesel_regular, diesel_premium, gasoline, gasoline_regular, gasoline_premium, gasoline_super, lpg, cng, e85. A country without this fuel is priced with the closest one and the answer says so."),
   consumption: z.number().min(1).max(60).optional().describe("Consumption, litres per 100 km."),
   tank: z.number().min(10).max(2000).optional().describe("Tank volume, litres."),
   start_date: IsoDate.optional().describe("Departure date, YYYY-MM-DD. Enables holidays, weather by day and visa deadlines."),
@@ -148,7 +149,7 @@ type Summary = {
   first_day: string | null;
   end_date: string | null;
   currency: string;
-  totals: { fuel: number | null; tolls: number | null; vignettes: number | null; ferries: number | null; total: number | null; fuel_unknown: boolean; roads_unknown: string[] } | null;
+  totals: { fuel: number | null; tolls: number | null; vignettes: number | null; ferries: number | null; total: number | null; fuel_unknown: boolean; fuel_notes?: string[]; roads_unknown: string[] } | null;
   alert: { s: string; title: string; text: string } | null;
   countries: Array<{ cc: string; name: string; km: number | null; cost: number | null; rows: Array<{ key: string; s: string; big: string | null; lines: string[]; items?: Array<{ name: string; text: string; url: string | null }> }> }>;
   nights: Array<{ day: number; city: string | null; cc: string | null; km: number | null; date: string | null }>;
@@ -158,6 +159,23 @@ type Summary = {
   checklist: Array<{ id: string; items: Array<{ t: string; s: string }> }>;
   weather_window: { date: string | null; t: number | null } | null;
 };
+
+/** Виды топлива, которые сайт умеет считать по маршруту (RouteFuelPrice::FALLBACK). */
+const ROUTE_FUELS = ["diesel", "diesel_regular", "diesel_premium", "gasoline", "gasoline_regular", "gasoline_premium", "gasoline_super", "lpg", "cng", "e85", "kerosene"];
+
+/** «Premium diesel», «petrol», «солярка» → ключ цены; не знаем такого — null. */
+export function fuelKey(word: string): string | null {
+  const w = word.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC").replace(/[\s-]+/g, " ");
+  const key = w.replace(/ /g, "_");
+  if (ROUTE_FUELS.includes(key)) return key;
+  const octane = /^(?:sp|e|ron|super|euro|eurosuper|аи|unleaded|sans plomb)? ?(95|98|100)(?: ?e(?:5|10))?$/.exec(w)?.[1];
+  if (octane) return { "95": "gasoline", "98": "gasoline_premium", "100": "gasoline_super" }[octane]!;
+  if (w === "super") return "gasoline";
+  const premium = /\b(premium|super|plus)\b/.test(w);
+  const base = FUEL_WORDS[w] ?? FUEL_WORDS[w.replace(/\b(premium|super|plus|regular)\b/g, "").trim()];
+  if (!base || !ROUTE_FUELS.includes(base)) return null;
+  return premium && (base === "diesel" || base === "gasoline") ? `${base}_premium` : base;
+}
 
 /**
  * Входные данные роудбука из аргументов инструмента. Одна функция для plan_road_trip и
@@ -174,7 +192,9 @@ function tripInputs(args: Args, rb: RoadbookTextsResponse, currency: string) {
   const res = (args.residence ?? "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s));
   const residences = res.length === 1 ? travelers.map(() => res[0]) : res;
   const assumed = { cons: args.consumption == null, fuel: args.fuel == null };
-  const fuel = args.fuel ?? rb.typical_fuel ?? "diesel";
+  const named = args.fuel == null ? null : fuelKey(args.fuel);
+  const fuel = named ?? rb.typical_fuel ?? "diesel";
+  const fuelUnknownWord = args.fuel != null && named === null ? args.fuel : null;
   const consumption = args.consumption ?? rb.typical_cons ?? 10;
   const inputs: Record<string, unknown> = {
     travelers,
@@ -195,7 +215,7 @@ function tripInputs(args: Args, rb: RoadbookTextsResponse, currency: string) {
     avoid_tolls: args.avoid_tolls,
     currency,
   };
-  return { inputs, fuel, consumption, assumed };
+  return { inputs, fuel, consumption, assumed, fuelUnknownWord };
 }
 
 /** Статус сборки: один запрос к API на роудбук раз в секунду, сколько бы его ни опрашивали. */
@@ -378,7 +398,7 @@ export async function planRoadTrip(args: Args, ectx?: ElicitContext) {
   const locale = args.locale ?? "en";
   const currency = (args.currency ?? "EUR").toUpperCase();
   const rb = await roadbookTexts(locale);
-  const { inputs, fuel, consumption, assumed } = tripInputs(args, rb, currency);
+  const { inputs, fuel, consumption, assumed, fuelUnknownWord } = tripInputs(args, rb, currency);
 
   // 1. Роудбук — тем же путём, что мастер на сайте.
   let created: Awaited<ReturnType<typeof createRoadbook>>;
@@ -459,6 +479,8 @@ export async function planRoadTrip(args: Args, ectx?: ElicitContext) {
       `Budget: fuel ${s.totals.fuel_unknown ? "unknown" : money(s.totals.fuel)}${assumed.cons ? ` (ASSUMED typical camper: ${fuel}, ${consumption} l/100 km — ask the user for their vehicle's consumption and call again)` : ""}, tolls ${money(s.totals.tolls)}, vignettes ${money(s.totals.vignettes)}, ferries ${money(s.totals.ferries)} — total ${s.totals.fuel_unknown ? "without fuel " : ""}${money(s.totals.total)}${s.totals.roads_unknown.length ? ` (no toll data for ${s.totals.roads_unknown.join(", ")})` : ""}.`
     );
   }
+  if (s.totals?.fuel_notes?.length) lines.push(`FUEL PRICE REPLACED, tell the user: ${s.totals.fuel_notes.join(" ")}`);
+  if (fuelUnknownWord) lines.push(`"${fuelUnknownWord}" is not a fuel this planner can price: the budget is for ${fuel}. Tell the user.`);
   if (s.alert) lines.push("", `MAIN WARNING: ${s.alert.title}. ${s.alert.text}`);
   lines.push("", "Countries:");
   for (const c of s.countries) {

@@ -17,11 +17,12 @@ export function fuelRow(ctx) {
     const price = priceEur(r.cc, r);
     const nextPrice = next ? priceEur(next.cc, next) : null;
     const diff = price && nextPrice ? Math.round((nextPrice / price - 1) * 100) : 0;
-    const liters = cons ? segmentLiters(r.km * roundK, cons) : null;
+    const driveKm = Math.max(0, r.km - (r.ferryKm || 0));
+    const liters = cons ? segmentLiters(driveKm * roundK, cons) : null;
     const fuel = payload.countries[r.cc]?.fuel;
     const statesLines = stateLines(r, fuel, fuelKey, fmt);
     // Цена «сегодня», а едут позже: каждая дорога считается с поправкой на темп цен к её дню.
-    const litersOne = cons ? segmentLiters(r.km, cons) : null;
+    const litersOne = cons ? segmentLiters(driveKm, cons) : null;
     const trend = fuel?.trend?.[fuelKey] || null;
     const fuelAt = (when) => {
         const ahead = Math.max(0, (when - env.today) / (7 * DAY));
@@ -58,7 +59,9 @@ export function fuelRow(ctx) {
             : price === null ? [fmt.t('fuel_no_price')]
                 : liters === null ? [fmt.t('fuel_pick_cons')]
                     : [
-                        fmt.t('fuel_need', { liters: Math.round(liters), km: r.km * roundK }),
+                        fmt.t('fuel_need', { liters: Math.round(liters), km: driveKm * roundK }),
+                        // Вида топлива в стране нет: чем заменили (RoadbookPayload::fuelFor).
+                        ...(fuel?.subs?.[fuelKey] ? [fuel.subs[fuelKey]] : []),
                         ...statesLines,
                         ...(trendLine ? [trendLine] : []),
                         // Страна в «приблизительных ценах» — та же оговорка, что на странице цен топлива.

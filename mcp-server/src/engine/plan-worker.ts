@@ -162,6 +162,10 @@ try {
           fees: toCur(vm.totals.fees),
           total: toCur(vm.totals.total),
           fuel_unknown: Boolean(vm.totals.fuelUnknown),
+          // Чем заменили топливо, цены на которое в стране нет, — словами сайта (RoadbookPayload::fuelFor).
+          fuel_notes: [...new Set(((vm.cards ?? []) as Array<{ cc: string }>)
+            .map((c) => (payload.countries[c.cc] as { fuel?: { subs?: Record<string, string> } } | undefined)?.fuel?.subs?.[String(inputs.fuel)])
+            .filter((x): x is string => Boolean(x)))],
           roads_unknown: vm.totals.roadsUnknown ?? [],
         }
       : null,

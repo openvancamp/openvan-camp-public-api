@@ -231,6 +231,21 @@ function haversineKm(a, b) {
     return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
+/**
+ * Километры каждого участка на пароме или автопоезде: машина едет на борту и топливо не тратит.
+ * ferries — участки from_km…to_km от начала маршрута (ответ /api/map/directions).
+ */
+export function ferryKmBySegment(segments, ferries) {
+    let pos = 0;
+    return (segments || []).map((seg) => {
+        const from = pos;
+        pos += seg.km || 0;
+        const sea = (ferries || []).reduce((sum, f) => f && f.from_km != null && f.to_km != null
+            ? sum + Math.max(0, Math.min(pos, f.to_km) - Math.max(from, f.from_km)) : sum, 0);
+        return Math.min(seg.km || 0, sea);
+    });
+}
+
 export function segmentLiters(distKm, lper100km) {
     if (!distKm || !lper100km) return 0;
     return (distKm * lper100km) / 100;
@@ -384,6 +399,43 @@ export function resolveUnitPriceEur(o) {
     if (o.customEnabled) { return o.customEur != null ? o.customEur : null; }
     if (o.isEv) { return evPriceEurFor(o.evData, o.cc, o.evMode, null); }
     return o.localEur != null ? o.localEur : null;
+}
+
+/**
+ * Чем считать, если цены на выбранное топливо в стране нет (02.01.2027, решение владельца: человек
+ * не должен видеть «—» вместо стоимости). Сначала обычное топливо того же мотора, затем соседние
+ * марки. Газовые машины и E85 ездят и на бензине — их считаем по бензину.
+ * Зеркало App\\Services\\Map\\Route\\RouteFuelPrice::FALLBACK (PHP).
+ */
+export const FUEL_FALLBACK = {
+    kerosene: ['diesel', 'diesel_regular', 'diesel_premium'],
+    diesel: ['diesel_regular', 'diesel_premium'],
+    diesel_regular: ['diesel', 'diesel_premium'],
+    diesel_premium: ['diesel', 'diesel_regular'],
+    gasoline: ['gasoline_premium', 'gasoline_regular', 'gasoline_super'],
+    gasoline_regular: ['gasoline', 'gasoline_premium', 'gasoline_super'],
+    gasoline_premium: ['gasoline', 'gasoline_super', 'gasoline_regular'],
+    gasoline_super: ['gasoline_premium', 'gasoline', 'gasoline_regular'],
+    lpg: ['gasoline', 'gasoline_regular', 'gasoline_premium', 'gasoline_super'],
+    cng: ['gasoline', 'gasoline_regular', 'gasoline_premium', 'gasoline_super'],
+    e85: ['gasoline', 'gasoline_regular', 'gasoline_premium', 'gasoline_super'],
+};
+
+/** Первая известная цена: выбранное топливо, затем замены. eurOf(grade) → EUR за литр или null. */
+export function resolveFuelGrade(grade, eurOf) {
+    for (const g of [grade].concat(FUEL_FALLBACK[grade] || [])) {
+        const eur = eurOf(g);
+        if (eur != null && isFinite(eur) && eur > 0) { return { eur, grade: g }; }
+    }
+    return null;
+}
+
+/** Медиана цен: средний вариант, который не сдвигают страны с почти бесплатным топливом. */
+export function medianPrice(values) {
+    const v = (values || []).filter(x => x != null && isFinite(x) && x > 0).sort((a, b) => a - b);
+    if (!v.length) { return null; }
+    const m = v.length >> 1;
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 }
 
 function currencyAmount(value, currency, symbols, suffixCurrencies, decimals) {
@@ -801,6 +853,8 @@ export function tankAdvice(i, optCosts, T, o) {
     };
     var liters = function (tpl, l) { return tpl.replace(':liters', Math.round(l)).replace(':unit', unit); };
     var bought = function (j) { return optCosts[j] ? optCosts[j].fuelBought : 0; };
+    // Сравнения стран — только по настоящим ценам, не по средней по миру.
+    var real = function (j) { return optCosts[j] && !optCosts[j].estimated ? optCosts[j].priceEur : null; };
     var kind = classifyFill(opt.fuelBought, rpTankCapacity);
 
     if (kind === 'reserve') {
@@ -808,7 +862,7 @@ export function tankAdvice(i, optCosts, T, o) {
         for (var b = i - 1; b >= 0; b--) { if (bought(b) > 0.5) { src = b; break; } }
         if (src < 0) { return null; }
         var why = place(T.route_tank_why_skip || 'the fuel from :src will last', 'src', src);
-        var dearer = pctMoreExpensive(optCosts[src].priceEur, opt.priceEur);
+        var dearer = pctMoreExpensive(real(src), real(i));
         if (dearer !== null && T.route_tank_why_here_pricier) { why += '; ' + T.route_tank_why_here_pricier.replace(':percent', dearer); }
         return { skip: true, main: T.route_tank_action_skip || "Don't refuel here", reason: why };
     }
@@ -841,13 +895,13 @@ export function tankAdvice(i, optCosts, T, o) {
         // причина брать здесь: «в Грузии дороже на 84%».
         var worst = null, worstAt = -1;
         for (var w = i + 1; w <= (next < 0 ? n - 1 : next); w++) {
-            var pct = optCosts[w] ? pctMoreExpensive(opt.priceEur, optCosts[w].priceEur) : null;
+            var pct = pctMoreExpensive(real(i), real(w));
             if (pct !== null && (worst === null || pct > worst)) { worst = pct; worstAt = w; }
         }
         if (worstAt >= 0 && T.route_tank_action_pricier) {
             parts.push(place(T.route_tank_action_pricier, 'next', worstAt).replace(':percent', worst));
         } else if (next === i + 1) {
-            var nextPrice = optCosts[next].priceEur;
+            var nextPrice = real(i) !== null ? real(next) : null;
             if (!opt.tankFullAtExit && nextPrice !== null && nextPrice < opt.priceEur * 0.95 && T.route_tank_why_cheaper_next) {
                 parts.push(place(T.route_tank_why_cheaper_next, 'next', next)
                     .replace(':percent', Math.round((1 - nextPrice / opt.priceEur) * 100)));
@@ -871,6 +925,7 @@ export function fuelCardPlan(i, optCosts, tankCapacity) {
     if (!opt || opt.priceEur === null) { return null; }
     const n = optCosts.length;
     const bought = (j) => (optCosts[j] ? optCosts[j].fuelBought : 0);
+    const real = (j) => (optCosts[j] && !optCosts[j].estimated ? optCosts[j].priceEur : null);
     const kind = classifyFill(opt.fuelBought, tankCapacity);
     if (kind === 'reserve') {
         let src = -1;
@@ -887,7 +942,7 @@ export function fuelCardPlan(i, optCosts, tankCapacity) {
     for (let k = i + 1; k < n; k++) { if (bought(k) > 0.5) { next = k; break; } }
     let worst = null, worstAt = -1;
     for (let w = i + 1; w <= (next < 0 ? n - 1 : next); w++) {
-        const pct = optCosts[w] ? pctMoreExpensive(opt.priceEur, optCosts[w].priceEur) : null;
+        const pct = pctMoreExpensive(real(i), real(w));
         if (pct !== null && (worst === null || pct > worst)) { worst = pct; worstAt = w; }
     }
     if (worstAt >= 0) {
@@ -895,7 +950,7 @@ export function fuelCardPlan(i, optCosts, tankCapacity) {
         plan.border = opt.tankFullAtExit ? 'full' : (next < 0 ? 'finish' : null);
         return plan;
     }
-    const nextPrice = optCosts[i + 1] ? optCosts[i + 1].priceEur : null;
+    const nextPrice = real(i) !== null ? real(i + 1) : null;
     if (next === i + 1 && !opt.tankFullAtExit && nextPrice !== null && nextPrice < opt.priceEur * 0.95) {
         plan.border = 'only';
         plan.badge = { at: i + 1, pct: Math.round((1 - nextPrice / opt.priceEur) * 100), up: false };
@@ -1112,6 +1167,7 @@ export function buildShareableRouteText(opts) {
 // Используется и /maps (doWpSearch) и /tools/* (Alpine searchCity).
 // Возвращает Promise<Array<{name, fullName, lat, lng, context, raw}>>
 // Возвращает null если запрос был отменён (AbortError).
+// strict: сбой сети или сервера — ошибка, а не пустой список («ничего не нашли» и «нет связи» — разное).
 // Адреса сервера. По умолчанию — OpenVan.camp; другая карта (ParkX) задаёт свои через configureFuelCalcEndpoints.
 const ENDPOINTS = { geocodeSearch: '/geocode/search', routeFailure: '/api/map/route-failure' };
 export function configureFuelCalcEndpoints(options) {
@@ -1130,6 +1186,7 @@ export async function searchCity(query, opts) {
     const url = ENDPOINTS.geocodeSearch + '?q=' + encodeURIComponent(query) + '&lang=' + locale;
     try {
         const res  = await fetch(url, { signal: _searchAbortCtrl.signal });
+        if (opts.strict && !res.ok) { throw new Error('geocode ' + res.status); }
         const data = await res.json();
         return (data.features || []).map(f => ({
             name:     f.text || (f.place_name || '').split(',')[0],
@@ -1141,6 +1198,7 @@ export async function searchCity(query, opts) {
         }));
     } catch (e) {
         if (e && e.name === 'AbortError') return null;
+        if (opts.strict) { throw e; }
         return [];
     }
 }
@@ -1257,9 +1315,9 @@ if (typeof window !== 'undefined') {
         LITERS_PER_GAL, LITERS_PER_IMP_GAL, LITERS_PER_UNIT, KM_PER_MILE, MPG_FACTOR,
         convertVolume, convertConsumption, consumptionToLper100km,
         lper100kmToMpg, mpgToLper100km,
-        segmentLiters, segmentCostEur, calcOptimalFillStrategy, classifyFill, estimateRefuels,
+        ferryKmBySegment, segmentLiters, segmentCostEur, calcOptimalFillStrategy, classifyFill, estimateRefuels,
         countrySegments,
-        EV_MODES, DEFAULT_EV_MODE, evModeKey, evPriceEurFor, evDbAvgEur, evPriceKnown, resolveUnitPriceEur, formatUnitPriceBreakdown,
+        EV_MODES, DEFAULT_EV_MODE, evModeKey, evPriceEurFor, evDbAvgEur, evPriceKnown, resolveUnitPriceEur, FUEL_FALLBACK, resolveFuelGrade, medianPrice, formatUnitPriceBreakdown,
         literToGallon, gallonToLiter, kmToMile, mileToKm, convertUnitPrice, routePricePerLiter, isApproxRoutePrice, LPG_KG_PER_LITER,
         FERRY_ROUTES, getFerryBetween, formatFerryDuration, formatFerryHintText,
         tankAdvice, savingsLines, stateAveragePrices, waypointRows,

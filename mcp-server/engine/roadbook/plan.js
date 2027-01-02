@@ -183,6 +183,8 @@ export function buildPlan(payload, inputs, visa, env) {
         // финиш «выпадал» из последней страны, и остановка в ней вставала на день раньше.
         to_km: i === lastIndex ? Math.max(c.to_km, total) : c.to_km,
         index: i,
+        // Километры на пароме: машина на борту, топливо не тратится (rows/fuel.js).
+        ferryKm: ferryPieces.reduce((sum, x) => sum + Math.max(0, Math.min(c.from_km + c.km, x.to) - Math.max(c.from_km, x.from)), 0),
         name: payload.countries[c.cc]?.name || c.cc,
         hours: ferryPieces.length ? hoursBetween(c.from_km, c.from_km + c.km) : totalHoursBase * (c.km / total),
     }));

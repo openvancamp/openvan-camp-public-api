@@ -2,6 +2,13 @@
 
 ## 2027-01-02
 
+### Fixed — MCP v0.20.1, API 1.15.0
+- `plan_road_trip` and `POST /api/route-cost`: a country without a price for the chosen fuel is now priced with the
+  closest fuel for the same engine, or with the world median when there is none, and the answer says so
+  (`totals.fuel_notes` in MCP; `notices`, `fuel_used` and `price_basis` in the API).
+- Kilometres travelled on a ferry no longer count as fuel used (`ferry_km` in the API).
+- `plan_road_trip`: `fuel` understands grade names such as `premium diesel` or `SP98`.
+
 ### Added — MCP v0.20.0
 - `get_country_food_prices`: shop prices — a weekly basket for two and up to 20 products in local currency and USD, the
   change in a month and a year, prices by region, the official food price index.
